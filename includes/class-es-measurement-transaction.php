@@ -22,9 +22,9 @@ final class Emblem_Studio_Measurement_Transaction {
 		$name = 'es_measurement_probe_' . bin2hex( random_bytes( 8 ) );
 		$previous = $wpdb->suppress_errors( true );
 		try {
-			if ( $wpdb->query( "SAVEPOINT $name" ) === false ) { return null; }
-			if ( $wpdb->query( "ROLLBACK TO SAVEPOINT $name" ) !== false ) {
-				return $wpdb->query( "RELEASE SAVEPOINT $name" ) === false ? null : true;
+			if ( $wpdb->query( $wpdb->prepare( 'SAVEPOINT %i', $name ) ) === false ) { return null; }
+			if ( $wpdb->query( $wpdb->prepare( 'ROLLBACK TO SAVEPOINT %i', $name ) ) !== false ) {
+				return $wpdb->query( $wpdb->prepare( 'RELEASE SAVEPOINT %i', $name ) ) === false ? null : true;
 			}
 			$warning = $wpdb->get_row( 'SHOW WARNINGS', ARRAY_A );
 			return $warning && (int) $warning['Code'] === 1305 ? false : null;
@@ -43,28 +43,39 @@ final class Emblem_Studio_Measurement_Transaction {
 			if ( ! $state ) {
 				if ( $wpdb->query( 'START TRANSACTION' ) === false ) { return false; }
 				$own = true;
-			} elseif ( $wpdb->query( "SAVEPOINT $name" ) === false ) {
+			} elseif ( $wpdb->query( $wpdb->prepare( 'SAVEPOINT %i', $name ) ) === false ) {
 				return false;
 			}
 			$opened = true;
 			$result = $operation();
 			if ( $result === false ) {
-				$wpdb->query( $own ? 'ROLLBACK' : "ROLLBACK TO SAVEPOINT $name" );
-				if ( ! $own ) { $wpdb->query( "RELEASE SAVEPOINT $name" ); }
+				self::undo( $own, $name );
 				$opened = false;
 				return false;
 			}
-			if ( $wpdb->query( $own ? 'COMMIT' : "RELEASE SAVEPOINT $name" ) === false ) { return false; }
+			$done = $own
+				? $wpdb->query( 'COMMIT' )
+				: $wpdb->query( $wpdb->prepare( 'RELEASE SAVEPOINT %i', $name ) );
+			if ( $done === false ) { return false; }
 			$opened = false;
 			return $result;
 		} catch ( Throwable $error ) {
 			return false;
 		} finally {
 			if ( $opened ) {
-				$wpdb->query( $own ? 'ROLLBACK' : "ROLLBACK TO SAVEPOINT $name" );
-				if ( ! $own ) { $wpdb->query( "RELEASE SAVEPOINT $name" ); }
+				self::undo( $own, $name );
 			}
 			$wpdb->suppress_errors( $previous );
 		}
+	}
+
+	private static function undo( bool $own, string $name ): void {
+		global $wpdb;
+		if ( $own ) {
+			$wpdb->query( 'ROLLBACK' );
+			return;
+		}
+		$wpdb->query( $wpdb->prepare( 'ROLLBACK TO SAVEPOINT %i', $name ) );
+		$wpdb->query( $wpdb->prepare( 'RELEASE SAVEPOINT %i', $name ) );
 	}
 }

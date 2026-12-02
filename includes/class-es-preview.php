@@ -5,6 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Emblem_Studio_Preview {
 
+	private const PAYLOAD_JSON = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES;
+
 	public function __construct() {
 		add_action( 'init', [ $this, 'maybe_render' ] );
 	}
@@ -22,16 +24,16 @@ class Emblem_Studio_Preview {
 			return;
 		}
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to preview forms.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to preview forms.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id = (int) $_GET['es_preview'];
 		$nonce   = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, 'es_preview_' . $form_id ) ) {
-			wp_die( esc_html__( 'Invalid or expired preview link.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'Invalid or expired preview link.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form = Emblem_Studio_Form_Repo::find( $form_id );
 		if ( ! $form ) {
-			wp_die( esc_html__( 'Form not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Form not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		if ( isset( $_POST['preview_html'] ) ) {
@@ -129,16 +131,13 @@ class Emblem_Studio_Preview {
 		$preview_css = class_exists( 'Emblem_Studio_Design_System' )
 			? Emblem_Studio_Design_System::compose( $form, (string) $form->css )
 			: (string) $form->css;
-		$payload = wp_json_encode(
-			[
-				'css'  => $preview_css,
-				'html' => (string) $form->html,
-				'live' => class_exists( 'Emblem_Studio_Live_Values' ) ? Emblem_Studio_Live_Values::resolve_html( (string) $form->html ) : null,
-			],
-			JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES
-		);
+		$payload = [
+			'css'  => $preview_css,
+			'html' => (string) $form->html,
+			'live' => class_exists( 'Emblem_Studio_Live_Values' ) ? Emblem_Studio_Live_Values::resolve_html( (string) $form->html ) : null,
+		];
 
-		$frontend_src = esc_url( EMBLEM_STUDIO_URL . 'assets/frontend.js?v=' . EMBLEM_STUDIO_VERSION );
+		$frontend_src = EMBLEM_STUDIO_URL . 'assets/frontend.js?v=' . EMBLEM_STUDIO_VERSION;
 		$ajax_url     = esc_url( admin_url( 'admin-ajax.php' ) );
 
 		$position_css = self::position_css( $position );
@@ -151,24 +150,24 @@ class Emblem_Studio_Preview {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<?php echo $font_head; ?>
-<style>html,body{margin:0;padding:0;background:#fff;color:#1d2327;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}<?php echo $position_css; ?><?php echo $close_css; ?></style>
+<?php echo wp_kses( $font_head, [ 'link' => [ 'rel' => true, 'href' => true, 'crossorigin' => true ] ] ); ?>
+<style>html,body{margin:0;padding:0;background:#fff;color:#1d2327;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}<?php echo $position_css . $close_css; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed CSS from position_css() and ribbon_close_assets(), no user input. ?></style>
 </head>
 <body>
 <script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true };</script>
 <?php if ( $close_html !== '' ) : ?>
 <div class="esf-preview-ribbon">
-<div class="esf-host" data-esf-id="<?php echo $form_id; ?>" data-esf-success-mode="<?php echo esc_attr( $success_mode ); ?>" data-esf-shadow="<?php echo $use_shadow; ?>">
-<script type="application/json" class="esf-data"><?php echo $payload; ?></script>
+<div class="esf-host" data-esf-id="<?php echo (int) $form_id; ?>" data-esf-success-mode="<?php echo esc_attr( $success_mode ); ?>" data-esf-shadow="<?php echo esc_attr( $use_shadow ); ?>">
+<script type="application/json" class="esf-data"><?php echo wp_json_encode( $payload, self::PAYLOAD_JSON ); ?></script>
 </div>
-<?php echo $close_html; ?>
+<?php echo $close_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed button markup from ribbon_close_assets(), no user input. ?>
 </div>
 <?php else : ?>
-<div class="esf-host" data-esf-id="<?php echo $form_id; ?>" data-esf-success-mode="<?php echo esc_attr( $success_mode ); ?>" data-esf-shadow="<?php echo $use_shadow; ?>">
-<script type="application/json" class="esf-data"><?php echo $payload; ?></script>
+<div class="esf-host" data-esf-id="<?php echo (int) $form_id; ?>" data-esf-success-mode="<?php echo esc_attr( $success_mode ); ?>" data-esf-shadow="<?php echo esc_attr( $use_shadow ); ?>">
+<script type="application/json" class="esf-data"><?php echo wp_json_encode( $payload, self::PAYLOAD_JSON ); ?></script>
 </div>
 <?php endif; ?>
-<script src="<?php echo $frontend_src; ?>"></script>
+<?php wp_print_script_tag( [ 'src' => esc_url( $frontend_src ) ] ); ?>
 </body>
 </html>
 		<?php
@@ -179,7 +178,7 @@ class Emblem_Studio_Preview {
 	<meta charset="<?php bloginfo( 'charset' ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex, nofollow">
-	<title><?php echo esc_html( $form_name ); ?> — <?php esc_html_e( 'Preview', 'emblem-studio' ); ?></title>
+	<title><?php echo esc_html( $form_name ); ?> — <?php esc_html_e( 'Preview', 'emblem-studio-lite' ); ?></title>
 	<style>
 		html, body { margin: 0; padding: 0; background: #f0f0f1; color: #1d2327; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 		.osp-bar { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 10px 14px; background: #f6f7f7; border-bottom: 1px solid #dcdcde; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
@@ -206,7 +205,7 @@ class Emblem_Studio_Preview {
 		<button data-w="645" type="button" class="is-active">645</button>
 		<button data-w="768" type="button">768</button>
 		<button data-w="1024" type="button">1024</button>
-		<button data-w="fluid" type="button"><?php esc_html_e( 'Fluid', 'emblem-studio' ); ?></button>
+		<button data-w="fluid" type="button"><?php esc_html_e( 'Fluid', 'emblem-studio-lite' ); ?></button>
 		<input type="range" id="osp-slider" min="280" max="1400" value="645" step="10">
 		<span class="osp-w" id="osp-w">645px</span>
 	</div>
@@ -266,11 +265,11 @@ class Emblem_Studio_Preview {
 			$types = [ 'inline' ];
 		}
 		$labels = [
-			'inline'      => __( 'Inline', 'emblem-studio' ),
-			'popup-click' => __( 'Click popup', 'emblem-studio' ),
-			'popup-auto'  => __( 'Auto popup', 'emblem-studio' ),
-			'ribbon'      => __( 'Ribbon', 'emblem-studio' ),
-			'slide-in'    => __( 'Slide-in', 'emblem-studio' ),
+			'inline'      => __( 'Inline', 'emblem-studio-lite' ),
+			'popup-click' => __( 'Click popup', 'emblem-studio-lite' ),
+			'popup-auto'  => __( 'Auto popup', 'emblem-studio-lite' ),
+			'ribbon'      => __( 'Ribbon', 'emblem-studio-lite' ),
+			'slide-in'    => __( 'Slide-in', 'emblem-studio-lite' ),
 		];
 		$shells_for_js = [];
 		foreach ( $types as $t ) {
@@ -311,33 +310,24 @@ class Emblem_Studio_Preview {
 		$inspector_render_css = class_exists( 'Emblem_Studio_Design_System' )
 			? Emblem_Studio_Design_System::compose( $form, (string) $form->css )
 			: (string) $form->css;
-		$payload = wp_json_encode(
-			[
-				'css'  => $inspector_render_css,
-				'html' => (string) $form->html,
-				'live' => class_exists( 'Emblem_Studio_Live_Values' ) ? Emblem_Studio_Live_Values::resolve_html( (string) $form->html ) : null,
-			],
-			JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES
-		);
+		$payload = [
+			'css'  => $inspector_render_css,
+			'html' => (string) $form->html,
+			'live' => class_exists( 'Emblem_Studio_Live_Values' ) ? Emblem_Studio_Live_Values::resolve_html( (string) $form->html ) : null,
+		];
 		$ajax_url      = admin_url( 'admin-ajax.php' );
 		$frontend_src  = EMBLEM_STUDIO_URL . 'assets/frontend.js?v=' . EMBLEM_STUDIO_VERSION;
 		$inspector_src = EMBLEM_STUDIO_URL . 'assets/inspector-frame.js?v=' . EMBLEM_STUDIO_VERSION;
 		$font_head     = self::preview_font_head();
-
-		$host = '<div class="esf-host" data-esf-id="' . $form_id . '" data-esf-type="' . esc_attr( $shell )
-			. '" data-esf-success-mode="' . esc_attr( $success_mode ) . '" data-esf-shadow="' . $use_shadow
-			. '" data-esf-track-clicks="0">'
-			. '<script type="application/json" class="esf-data">' . $payload . '</script>'
-			. '</div>';
 		?><!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<?php echo $font_head; ?>
+<?php echo wp_kses( $font_head, [ 'link' => [ 'rel' => true, 'href' => true, 'crossorigin' => true ] ] ); ?>
 <style>
 html, body { margin: 0; padding: 0; background: <?php echo esc_html( $body_bg ); ?>; color: #1d2327; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; min-height: 100%; box-sizing: border-box; }
-<?php echo $position_css; ?><?php echo $wrap_css; ?><?php echo $close_css; ?><?php echo $entry_css; ?><?php echo $preview_popup_dim; ?>
+<?php echo $position_css . $wrap_css . $close_css . $entry_css . $preview_popup_dim; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed CSS built by this class (position_css(), inspector_*_css(), inspector_close_assets()) from allowlisted values and integers, no user input. ?>
 </style>
 </head>
 <body>
@@ -346,8 +336,8 @@ window.__esInspectorCss = <?php echo wp_json_encode( (string) $form->css ); ?>;
 window.__esInspectorDs = <?php echo wp_json_encode( ( class_exists( 'Emblem_Studio_Design_System' ) && ! empty( $form->use_design_system ) ) ? Emblem_Studio_Design_System::get_css() : '' ); ?>;
 window.__esInspectorShells = <?php echo wp_json_encode( $shells_for_js ); ?>;
 window.__esInspectorShell = <?php echo wp_json_encode( $shell ); ?>;</script>
-<div class="esf-inspect-shell"><?php echo $host; ?><?php echo $close_html; ?></div>
-<script src="<?php echo esc_url( $frontend_src ); ?>"></script>
+<div class="esf-inspect-shell"><div class="esf-host" data-esf-id="<?php echo (int) $form_id; ?>" data-esf-type="<?php echo esc_attr( $shell ); ?>" data-esf-success-mode="<?php echo esc_attr( $success_mode ); ?>" data-esf-shadow="<?php echo esc_attr( $use_shadow ); ?>" data-esf-track-clicks="0"><script type="application/json" class="esf-data"><?php echo wp_json_encode( $payload, self::PAYLOAD_JSON ); ?></script></div><?php echo $close_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed button markup from inspector_close_assets(), no user input. ?></div>
+<?php wp_print_script_tag( [ 'src' => esc_url( $frontend_src ) ] ); ?>
 <?php if ( $is_fullscreen && $has_close ) : ?><script><?php echo self::inspector_fullscreen_close_js(); // phpcs:ignore WordPress.Security.EscapeOutput ?></script><?php endif; ?>
 <?php if ( $preview ) : ?>
 <script><?php echo self::preview_replay_js(); // phpcs:ignore WordPress.Security.EscapeOutput ?></script>
@@ -428,7 +418,7 @@ try { window.parent.postMessage({ type: 'es-inspector:shell-info', shell: <?php 
 })();
 </script>
 <?php else : ?>
-<script src="<?php echo esc_url( $inspector_src ); ?>"></script>
+<?php wp_print_script_tag( [ 'src' => esc_url( $inspector_src ) ] ); ?>
 <?php endif; ?>
 </body>
 </html>
@@ -684,21 +674,21 @@ JS;
 
 	private function maybe_render_template_preview(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to preview templates.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to preview templates.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$pair  = isset( $_GET['es_template_preview'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['es_template_preview'] ) ) : '';
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
 		if ( $pair === '' || ! wp_verify_nonce( $nonce, 'es_template_preview_' . $pair ) ) {
-			wp_die( esc_html__( 'Invalid or expired template-preview link.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'Invalid or expired template-preview link.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$parts = explode( '/', $pair, 2 );
 		if ( count( $parts ) !== 2 ) {
-			wp_die( esc_html__( 'Malformed template id.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Malformed template id.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		$template = Emblem_Studio_Templates::load_form( $parts[0], $parts[1] );
 		$bundle   = Emblem_Studio_Templates::bundle( $parts[0] );
 		if ( ! $template ) {
-			wp_die( esc_html__( 'Template not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Template not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		$display_name = ! empty( $bundle['name'] )
@@ -722,26 +712,23 @@ JS;
 
 	private function maybe_render_template_thumb(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to preview templates.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to preview templates.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$pair  = isset( $_GET['es_template_thumb'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['es_template_thumb'] ) ) : '';
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
 		if ( $pair === '' || ! wp_verify_nonce( $nonce, 'es_template_thumb_' . $pair ) ) {
-			wp_die( esc_html__( 'Invalid or expired template-thumbnail link.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'Invalid or expired template-thumbnail link.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$parts = explode( '/', $pair, 2 );
 		if ( count( $parts ) !== 2 ) {
-			wp_die( esc_html__( 'Malformed template id.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Malformed template id.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		$form = Emblem_Studio_Templates::load_form( $parts[0], $parts[1] );
 		if ( ! $form ) {
-			wp_die( esc_html__( 'Template not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Template not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
-		$payload = wp_json_encode(
-			[ 'css' => (string) $form['css'], 'html' => (string) $form['html'] ],
-			JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES
-		);
+		$payload = [ 'css' => (string) $form['css'], 'html' => (string) $form['html'] ];
 		$ajax_url     = admin_url( 'admin-ajax.php' );
 		$frontend_src = EMBLEM_STUDIO_URL . 'assets/frontend.js?v=' . EMBLEM_STUDIO_VERSION;
 		$use_shadow   = ! empty( $form['use_shadow_dom'] ) ? '1' : '0';
@@ -755,18 +742,18 @@ JS;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<?php echo $font_head; ?>
+<?php echo wp_kses( $font_head, [ 'link' => [ 'rel' => true, 'href' => true, 'crossorigin' => true ] ] ); ?>
 <style>
 html, body { margin: 0; padding: 0; background: #f1f5f9; color: #1d2327; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; min-height: 100%; box-sizing: border-box; }
-<?php echo $position_css; ?>
+<?php echo $position_css; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed CSS from position_css(), no user input. ?>
 </style>
 </head>
 <body>
 <script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true };</script>
-<div class="esf-host" data-esf-id="0" data-esf-type="<?php echo esc_attr( $shell ); ?>" data-esf-success-mode="<?php echo esc_attr( $form['success_mode'] ?? 'inline_state' ); ?>" data-esf-shadow="<?php echo $use_shadow; ?>" data-esf-track-clicks="0">
-<script type="application/json" class="esf-data"><?php echo $payload; ?></script>
+<div class="esf-host" data-esf-id="0" data-esf-type="<?php echo esc_attr( $shell ); ?>" data-esf-success-mode="<?php echo esc_attr( $form['success_mode'] ?? 'inline_state' ); ?>" data-esf-shadow="<?php echo esc_attr( $use_shadow ); ?>" data-esf-track-clicks="0">
+<script type="application/json" class="esf-data"><?php echo wp_json_encode( $payload, self::PAYLOAD_JSON ); ?></script>
 </div>
-<script src="<?php echo esc_url( $frontend_src ); ?>"></script>
+<?php wp_print_script_tag( [ 'src' => esc_url( $frontend_src ) ] ); ?>
 </body>
 </html>
 		<?php

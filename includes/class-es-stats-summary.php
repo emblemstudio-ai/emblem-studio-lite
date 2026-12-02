@@ -146,7 +146,7 @@ final class Emblem_Studio_Stats_Summary {
 
 	public static function through( int $form_id ): ?string {
 		global $wpdb;
-		$d = $wpdb->get_var( $wpdb->prepare( 'SELECT through_day FROM ' . self::table( 'summary_progress' ) . ' WHERE form_id = %d', $form_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$d = $wpdb->get_var( $wpdb->prepare( 'SELECT through_day FROM %i WHERE form_id = %d', self::table( 'summary_progress' ), $form_id ) );
 		return $d ? substr( (string) $d, 0, 10 ) : null;
 	}
 
@@ -294,7 +294,11 @@ final class Emblem_Studio_Stats_Summary {
 		if ( $ok && $advance ) {
 			$ok = false !== $wpdb->replace( self::table( 'summary_progress' ), [ 'form_id' => $form_id, 'through_day' => $date, 'updated_at' => current_time( 'mysql' ) ] );
 		}
-		$wpdb->query( $ok ? 'COMMIT' : 'ROLLBACK' );
+		if ( $ok ) {
+			$wpdb->query( 'COMMIT' );
+		} else {
+			$wpdb->query( 'ROLLBACK' );
+		}
 		return $ok;
 	}
 
@@ -305,7 +309,7 @@ final class Emblem_Studio_Stats_Summary {
 		if ( $done !== null ) {
 			$day = ( new DateTimeImmutable( $done ) )->modify( '+1 day' )->format( 'Y-m-d' );
 		} else {
-			$first = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(created_at) FROM ' . self::table( 'events' ) . ' WHERE form_id = %d', $form_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$first = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(created_at) FROM %i WHERE form_id = %d', self::table( 'events' ), $form_id ) );
 			if ( ! $first ) {
 				return 0;
 			}
@@ -334,7 +338,7 @@ final class Emblem_Studio_Stats_Summary {
 			return 0;
 		}
 		$deadline = time() + max( 10, $budget );
-		$ids      = $wpdb->get_col( 'SELECT DISTINCT form_id FROM ' . self::table( 'events' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$ids      = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT form_id FROM %i', self::table( 'events' ) ) );
 		$days     = 0;
 		foreach ( (array) $ids as $id ) {
 			if ( time() >= $deadline ) {
@@ -387,7 +391,7 @@ final class Emblem_Studio_Stats_Summary {
 			$back = ( new DateTimeImmutable( $day ) )->modify( '-1 day' )->format( 'Y-m-d' );
 			$wpdb->query( 'START TRANSACTION' );
 			foreach ( [ 'daily_stats', 'daily_people' ] as $name ) {
-				$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table( $name ) . ' WHERE form_id = %d AND day >= %s', (int) $form_id, $day ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE form_id = %d AND day >= %s', self::table( $name ), (int) $form_id, $day ) );
 			}
 			$wpdb->update( self::table( 'summary_progress' ), [ 'through_day' => $back, 'updated_at' => current_time( 'mysql' ) ], [ 'form_id' => (int) $form_id ] );
 			$wpdb->query( 'COMMIT' );

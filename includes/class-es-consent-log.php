@@ -209,10 +209,12 @@ class Emblem_Studio_Consent_Log {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT c.lead_id, c.field_name, c.checkbox_state, t.text
-				 FROM {$consents} c
-				 LEFT JOIN {$texts} t ON t.hash = c.consent_text_hash
+				 FROM %i c
+				 LEFT JOIN %i t ON t.hash = c.consent_text_hash
 				 WHERE c.lead_id IN ({$in})
 				 ORDER BY c.id",
+				$consents,
+				$texts,
 				...$lead_ids
 			),
 			ARRAY_A

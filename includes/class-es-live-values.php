@@ -70,7 +70,7 @@ class Emblem_Studio_Live_Values {
 		if ( ! isset( $schedules[ self::SCHEDULE ] ) ) {
 			$schedules[ self::SCHEDULE ] = [
 				'interval' => 15 * 60,
-				'display'  => __( 'Every 15 minutes (Emblem Studio live values)', 'emblem-studio' ),
+				'display'  => __( 'Every 15 minutes (Emblem Studio live values)', 'emblem-studio-lite' ),
 			];
 		}
 

@@ -38,8 +38,8 @@ class Emblem_Studio_Form_Revisions {
 	public static function latest_for_form( int $form_id ): ?object {
 		global $wpdb;
 		$row = $wpdb->get_row( $wpdb->prepare(
-			'SELECT * FROM ' . self::table() . ' WHERE form_id = %d ORDER BY created_at DESC, id DESC LIMIT 1',
-			$form_id
+			'SELECT * FROM %i WHERE form_id = %d ORDER BY created_at DESC, id DESC LIMIT 1',
+			self::table(), $form_id
 		) );
 		return $row ?: null;
 	}
@@ -47,8 +47,8 @@ class Emblem_Studio_Form_Revisions {
 	public static function list_for_form( int $form_id, int $limit = self::KEEP_PER_FORM ): array {
 		global $wpdb;
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			'SELECT * FROM ' . self::table() . ' WHERE form_id = %d ORDER BY created_at DESC, id DESC LIMIT %d',
-			$form_id, $limit
+			'SELECT * FROM %i WHERE form_id = %d ORDER BY created_at DESC, id DESC LIMIT %d',
+			self::table(), $form_id, $limit
 		) );
 		return is_array( $rows ) ? $rows : [];
 	}
@@ -56,8 +56,8 @@ class Emblem_Studio_Form_Revisions {
 	public static function find( int $id ): ?object {
 		global $wpdb;
 		$row = $wpdb->get_row( $wpdb->prepare(
-			'SELECT * FROM ' . self::table() . ' WHERE id = %d',
-			$id
+			'SELECT * FROM %i WHERE id = %d',
+			self::table(), $id
 		) );
 		return $row ?: null;
 	}
@@ -83,15 +83,15 @@ class Emblem_Studio_Form_Revisions {
 		}
 		global $wpdb;
 		$ids = $wpdb->get_col( $wpdb->prepare(
-			'SELECT id FROM ' . self::table() . ' WHERE form_id = %d ORDER BY created_at DESC, id DESC LIMIT %d, 999999',
-			$form_id, $cap
+			'SELECT id FROM %i WHERE form_id = %d ORDER BY created_at DESC, id DESC LIMIT %d, 999999',
+			self::table(), $form_id, $cap
 		) );
 		if ( empty( $ids ) ) {
 			return 0;
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		return (int) $wpdb->query( $wpdb->prepare(
-			'DELETE FROM ' . self::table() . ' WHERE id IN (' . $placeholders . ')',
+			'DELETE FROM %i WHERE id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')',
+			self::table(),
 			...array_map( 'intval', $ids )
 		) );
 	}

@@ -31,7 +31,7 @@ class Emblem_Studio_Preset_Repo {
 		$name  = trim( (string) ( $data['name'] ?? '' ) );
 
 		$row = [
-			'name'         => $name !== '' ? $name : __( 'Untitled preset', 'emblem-studio' ),
+			'name'         => $name !== '' ? $name : __( 'Untitled preset', 'emblem-studio-lite' ),
 			'show_mode'    => $where['show_mode'],
 			'show_filters' => wp_json_encode( $where['show_filters'] ),
 			'hide_filters' => wp_json_encode( $where['hide_filters'] ),
@@ -130,11 +130,12 @@ class Emblem_Studio_Preset_Repo {
 		] );
 		$out = [];
 		foreach ( $posts as $p ) {
-			$out[ (int) $p->ID ] = $p->post_title !== '' ? $p->post_title : __( '(no title)', 'emblem-studio' );
+			$out[ (int) $p->ID ] = $p->post_title !== '' ? $p->post_title : __( '(no title)', 'emblem-studio-lite' );
 		}
 		foreach ( $ids as $id ) {
 			if ( ! isset( $out[ $id ] ) ) {
-				$out[ $id ] = sprintf( __( '#%d (not found)', 'emblem-studio' ), $id );
+				/* translators: %d: a post ID that no longer exists. */
+				$out[ $id ] = sprintf( __( '#%d (not found)', 'emblem-studio-lite' ), $id );
 			}
 		}
 		return $out;
@@ -159,7 +160,8 @@ class Emblem_Studio_Preset_Repo {
 		}
 		foreach ( $ids as $id ) {
 			if ( ! isset( $out[ $id ] ) ) {
-				$out[ $id ] = sprintf( __( '#%d (not found)', 'emblem-studio' ), $id );
+				/* translators: %d: a term ID that no longer exists. */
+				$out[ $id ] = sprintf( __( '#%d (not found)', 'emblem-studio-lite' ), $id );
 			}
 		}
 		return $out;

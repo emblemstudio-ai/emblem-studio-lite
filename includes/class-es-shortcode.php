@@ -90,7 +90,7 @@ class Emblem_Studio_Shortcode {
 		$form = Emblem_Studio_Form_Repo::find( $id );
 		$label = ( is_string( $content ) && trim( wp_strip_all_tags( $content ) ) !== '' )
 			? $content
-			: esc_html__( 'Click here', 'emblem-studio' );
+			: esc_html__( 'Click here', 'emblem-studio-lite' );
 
 		$saas = $this->maybe_saas_slot( $id, 'popup-click', $label );
 		if ( $saas !== null ) {
@@ -146,7 +146,7 @@ class Emblem_Studio_Shortcode {
 		if ( ! preg_match( '/^[A-Za-z0-9_-]{4,64}$/', $key ) || ! self::connected() ) {
 			return $shell === 'popup-click' ? $text : '';
 		}
-		$label = trim( wp_strip_all_tags( $text ) ) !== '' ? $text : esc_html__( 'Click here', 'emblem-studio' );
+		$label = trim( wp_strip_all_tags( $text ) ) !== '' ? $text : esc_html__( 'Click here', 'emblem-studio-lite' );
 		return self::saas_slot( $key, $shell, $label );
 	}
 

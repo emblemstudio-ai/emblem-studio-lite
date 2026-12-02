@@ -47,8 +47,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'no_root',
 				'error',
-				__( 'The HTML has no <form> root, so Emblem Studio can\'t run the form.', 'emblem-studio' ),
-				__( 'Wrap everything in one <form class="esf-form" novalidate>.', 'emblem-studio' )
+				__( 'The HTML has no <form> root, so Emblem Studio can\'t run the form.', 'emblem-studio-lite' ),
+				__( 'Wrap everything in one <form class="esf-form" novalidate>.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -77,8 +77,8 @@ class Emblem_Studio_Asset_Checks {
 				$items[] = self::item(
 					'no_email',
 					'error',
-					__( 'There is no field named "email", so every signup will fail.', 'emblem-studio' ),
-					__( 'Add <input type="email" name="email" required>.', 'emblem-studio' )
+					__( 'There is no field named "email", so every signup will fail.', 'emblem-studio-lite' ),
+					__( 'Add <input type="email" name="email" required>.', 'emblem-studio-lite' )
 				);
 			}
 		}
@@ -87,8 +87,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'no_submit',
 				'error',
-				__( 'There is no submit button, so visitors can\'t send the form.', 'emblem-studio' ),
-				__( 'Add <button type="submit">.', 'emblem-studio' )
+				__( 'There is no submit button, so visitors can\'t send the form.', 'emblem-studio-lite' ),
+				__( 'Add <button type="submit">.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -102,17 +102,19 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'unnamed_field',
 				'error',
-				sprintf(
-					/* translators: %d: how many fields have no name */
-					_n(
-						'A field has no name, so what visitors type in it is thrown away.',
-						'%d fields have no name, so what visitors type in them is thrown away.',
-						$unnamed,
-						'emblem-studio'
+				1 === $unnamed
+					? __( 'A field has no name, so what visitors type in it is thrown away.', 'emblem-studio-lite' )
+					: sprintf(
+						/* translators: %d: how many fields have no name */
+						_n(
+							'%d field has no name, so what visitors type in it is thrown away.',
+							'%d fields have no name, so what visitors type in them is thrown away.',
+							$unnamed,
+							'emblem-studio-lite'
+						),
+						$unnamed
 					),
-					$unnamed
-				),
-				__( 'Give every field a name="...".', 'emblem-studio' )
+				__( 'Give every field a name="...".', 'emblem-studio-lite' )
 			);
 		}
 
@@ -136,10 +138,10 @@ class Emblem_Studio_Asset_Checks {
 				'error',
 				sprintf(
 					/* translators: %s: the field name as written in the HTML */
-					__( 'A field is named "%s". Emblem Studio uses that name itself, so the answer is lost.', 'emblem-studio' ),
+					__( 'A field is named "%s". Emblem Studio uses that name itself, so the answer is lost.', 'emblem-studio-lite' ),
 					(string) $name
 				),
-				__( 'Rename the field.', 'emblem-studio' )
+				__( 'Rename the field.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -147,8 +149,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'own_overlay',
 				'error',
-				__( 'The CSS uses position: fixed, so the form covers the page instead of sitting in its popup, ribbon or slide-in.', 'emblem-studio' ),
-				__( 'Remove position: fixed. Emblem Studio places the form for you.', 'emblem-studio' )
+				__( 'The CSS uses position: fixed, so the form covers the page instead of sitting in its popup, ribbon or slide-in.', 'emblem-studio-lite' ),
+				__( 'Remove position: fixed. Emblem Studio places the form for you.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -156,8 +158,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'own_close',
 				'error',
-				__( 'The form has its own close button. It won\'t work, because scripts are removed, and the popup already adds one.', 'emblem-studio' ),
-				__( 'Remove the close button.', 'emblem-studio' )
+				__( 'The form has its own close button. It won\'t work, because scripts are removed, and the popup already adds one.', 'emblem-studio-lite' ),
+				__( 'Remove the close button.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -165,32 +167,32 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'container_query',
 				'error',
-				__( 'The CSS uses container queries. In a popup they can squeeze the form to its narrowest width.', 'emblem-studio' ),
-				__( 'Use @media queries or clamp() instead.', 'emblem-studio' )
+				__( 'The CSS uses container queries. In a popup they can squeeze the form to its narrowest width.', 'emblem-studio-lite' ),
+				__( 'Use @media queries or clamp() instead.', 'emblem-studio-lite' )
 			);
 		}
 
 		$live     = self::live_problems( $xpath );
 		$live_msg = [
 			'live_unknown_field'  => [
-				__( 'A live value names a field that does not exist, so it always shows its fallback words.', 'emblem-studio' ),
-				__( 'Use one of price.today, price.regular, price.sale, sale.ends, coupon.discount, coupon.percent_off, coupon.price_after, coupon.expires or coupon.uses_left.', 'emblem-studio' ),
+				__( 'A live value names a field that does not exist, so it always shows its fallback words.', 'emblem-studio-lite' ),
+				__( 'Use one of price.today, price.regular, price.sale, sale.ends, coupon.discount, coupon.percent_off, coupon.price_after, coupon.expires or coupon.uses_left.', 'emblem-studio-lite' ),
 			],
 			'live_no_product'     => [
-				__( 'A live value has no data-es-product, so the shop is never asked for it.', 'emblem-studio' ),
-				__( 'Add data-es-product with the WooCommerce product id.', 'emblem-studio' ),
+				__( 'A live value has no data-es-product, so the shop is never asked for it.', 'emblem-studio-lite' ),
+				__( 'Add data-es-product with the WooCommerce product id.', 'emblem-studio-lite' ),
 			],
 			'live_no_coupon'      => [
-				__( 'A coupon live value has no data-es-coupon, so the shop is never asked for it.', 'emblem-studio' ),
-				__( 'Add data-es-coupon with the coupon code.', 'emblem-studio' ),
+				__( 'A coupon live value has no data-es-coupon, so the shop is never asked for it.', 'emblem-studio-lite' ),
+				__( 'Add data-es-coupon with the coupon code.', 'emblem-studio-lite' ),
 			],
 			'live_empty_fallback' => [
-				__( 'A live value has no fallback words, so it shows nothing whenever its number is not safe to show.', 'emblem-studio' ),
-				__( 'Write words inside it that read well without the number, like "a discount".', 'emblem-studio' ),
+				__( 'A live value has no fallback words, so it shows nothing whenever its number is not safe to show.', 'emblem-studio-lite' ),
+				__( 'Write words inside it that read well without the number, like "a discount".', 'emblem-studio-lite' ),
 			],
 			'live_nested'         => [
-				__( 'A live value sits inside another live value, so it is replaced before it can show.', 'emblem-studio' ),
-				__( 'Move it out of the other live value.', 'emblem-studio' ),
+				__( 'A live value sits inside another live value, so it is replaced before it can show.', 'emblem-studio-lite' ),
+				__( 'Move it out of the other live value.', 'emblem-studio-lite' ),
 			],
 		];
 		foreach ( $live_msg as $id => $text ) {
@@ -219,12 +221,12 @@ class Emblem_Studio_Asset_Checks {
 				'warning',
 				sprintf(
 					/* translators: %s: the shared checkbox name as written in the HTML */
-					__( 'Several checkboxes share the name "%s". Only one of the ticked answers is kept.', 'emblem-studio' ),
+					__( 'Several checkboxes share the name "%s". Only one of the ticked answers is kept.', 'emblem-studio-lite' ),
 					(string) $name
 				),
 				sprintf(
 					/* translators: %s: the shared checkbox name as written in the HTML */
-					__( 'Name them "%s[]".', 'emblem-studio' ),
+					__( 'Name them "%s[]".', 'emblem-studio-lite' ),
 					(string) $name
 				)
 			);
@@ -236,10 +238,10 @@ class Emblem_Studio_Asset_Checks {
 				'warning',
 				sprintf(
 					/* translators: %s: the checkbox name as written in the HTML */
-					__( 'The required checkbox "%s" has no data-esf-consent. If it asks visitors to agree to something, their agreement is not recorded.', 'emblem-studio' ),
+					__( 'The required checkbox "%s" has no data-esf-consent. If it asks visitors to agree to something, their agreement is not recorded.', 'emblem-studio-lite' ),
 					(string) $name
 				),
-				__( 'Add data-esf-consent. Ignore this if the box is not an agreement.', 'emblem-studio' )
+				__( 'Add data-esf-consent. Ignore this if the box is not an agreement.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -264,10 +266,10 @@ class Emblem_Studio_Asset_Checks {
 				'warning',
 				sprintf(
 					/* translators: %s: the consent checkbox name as written in the HTML */
-					__( 'The consent box "%s" has no <label> around its wording, so the wording is not recorded.', 'emblem-studio' ),
+					__( 'The consent box "%s" has no <label> around its wording, so the wording is not recorded.', 'emblem-studio-lite' ),
 					(string) $name
 				),
-				__( 'Put the checkbox and its wording inside one <label>.', 'emblem-studio' )
+				__( 'Put the checkbox and its wording inside one <label>.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -275,8 +277,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'no_width',
 				'warning',
-				__( 'The form sets a max-width but no width, so a popup with little text shrinks to 320px.', 'emblem-studio' ),
-				__( 'Add width: 480px; max-width: 100%; to .esf-form, or use your own width.', 'emblem-studio' )
+				__( 'The form sets a max-width but no width, so a popup with little text shrinks to 320px.', 'emblem-studio-lite' ),
+				__( 'Add width: 480px; max-width: 100%; to .esf-form, or use your own width.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -284,8 +286,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'has_only_reveal',
 				'warning',
-				__( 'A rule uses :has() to make something appear. iPhones before iOS 15.4 and older Firefox skip that rule, so there it never shows.', 'emblem-studio' ),
-				__( 'Show it by default and hide it with :not(:has(...)) instead. Older browsers then simply always show it.', 'emblem-studio' )
+				__( 'A rule uses :has() to make something appear. iPhones before iOS 15.4 and older Firefox skip that rule, so there it never shows.', 'emblem-studio-lite' ),
+				__( 'Show it by default and hide it with :not(:has(...)) instead. Older browsers then simply always show it.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -294,8 +296,8 @@ class Emblem_Studio_Asset_Checks {
 				$items[] = self::item(
 					'tracked_submit',
 					'warning',
-					__( 'The submit button has data-es-track, so every signup is also counted as a click.', 'emblem-studio' ),
-					__( 'Remove data-es-track from the submit button.', 'emblem-studio' )
+					__( 'The submit button has data-es-track, so every signup is also counted as a click.', 'emblem-studio-lite' ),
+					__( 'Remove data-es-track from the submit button.', 'emblem-studio-lite' )
 				);
 				break;
 			}
@@ -306,8 +308,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'no_hidden_rule',
 				'warning',
-				__( 'The CSS is missing the [hidden] rule, so the thank-you message can show before anyone signs up.', 'emblem-studio' ),
-				__( 'Start the CSS with [hidden] { display: none !important; }', 'emblem-studio' )
+				__( 'The CSS is missing the [hidden] rule, so the thank-you message can show before anyone signs up.', 'emblem-studio-lite' ),
+				__( 'Start the CSS with [hidden] { display: none !important; }', 'emblem-studio-lite' )
 			);
 		}
 
@@ -315,8 +317,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'stripped_code',
 				'warning',
-				__( 'The HTML has a <script> or an event handler like onclick. Both are removed on save, so they won\'t run.', 'emblem-studio' ),
-				__( 'Remove them. Emblem Studio runs the form for you.', 'emblem-studio' )
+				__( 'The HTML has a <script> or an event handler like onclick. Both are removed on save, so they won\'t run.', 'emblem-studio-lite' ),
+				__( 'Remove them. Emblem Studio runs the form for you.', 'emblem-studio-lite' )
 			);
 		}
 
@@ -324,8 +326,8 @@ class Emblem_Studio_Asset_Checks {
 			$items[] = self::item(
 				'live_number_in_fallback',
 				'warning',
-				__( 'A live value\'s fallback words contain a number. They show exactly when the number is not safe, so they can state an old one.', 'emblem-studio' ),
-				__( 'Write words without a number, like "a discount" or "less".', 'emblem-studio' )
+				__( 'A live value\'s fallback words contain a number. They show exactly when the number is not safe, so they can state an old one.', 'emblem-studio-lite' ),
+				__( 'Write words without a number, like "a discount" or "less".', 'emblem-studio-lite' )
 			);
 		}
 
@@ -335,8 +337,8 @@ class Emblem_Studio_Asset_Checks {
 				$items[] = self::item(
 					'no_thankyou',
 					'warning',
-					__( 'This form has no thank-you state, so it just disappears when someone signs up.', 'emblem-studio' ),
-					__( 'Add a hidden element with data-esf-thankyou. Ignore this if the asset redirects instead.', 'emblem-studio' )
+					__( 'This form has no thank-you state, so it just disappears when someone signs up.', 'emblem-studio-lite' ),
+					__( 'Add a hidden element with data-esf-thankyou. Ignore this if the asset redirects instead.', 'emblem-studio-lite' )
 				);
 			}
 		}
@@ -346,8 +348,8 @@ class Emblem_Studio_Asset_Checks {
 				'email_misnamed',
 				'warning',
 				/* translators: %s: the email field's name */
-				sprintf( __( 'The email field is named "%s". Signups still work, but the rules expect "email".', 'emblem-studio' ), $email_field ),
-				__( 'Rename it to name="email".', 'emblem-studio' )
+				sprintf( __( 'The email field is named "%s". Signups still work, but the rules expect "email".', 'emblem-studio-lite' ), $email_field ),
+				__( 'Rename it to name="email".', 'emblem-studio-lite' )
 			);
 		}
 

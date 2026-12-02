@@ -102,7 +102,7 @@ class Emblem_Studio_Templates {
 
 	private static function form_to_import_payload( array $form, array $bundle ): array {
 		$shell = (string) $form['shell'];
-		$name  = isset( $form['name'] ) ? (string) $form['name'] : __( 'Form', 'emblem-studio' );
+		$name  = isset( $form['name'] ) ? (string) $form['name'] : __( 'Form', 'emblem-studio-lite' );
 		$display_name = ! empty( $bundle['name'] )
 			? $bundle['name'] . ' — ' . $name
 			: $name;

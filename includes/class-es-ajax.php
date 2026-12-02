@@ -283,7 +283,7 @@ class Emblem_Studio_Ajax {
 
 		if ( $this->bucket_exceeded( 'sub_' . $form_id, self::SUBMIT_WINDOW, self::SUBMIT_MAX ) ) {
 			if ( ! $this->bucket_exceeded( 'log_sub_' . $form_id, MINUTE_IN_SECONDS, 1 ) ) {
-				Emblem_Studio_Logger::error( 'es_submit aborted: rate-limited', [ 'ip' => $this->client_ip(), 'form_id' => $form_id ] );
+				Emblem_Studio_Logger::error( 'es_submit aborted: rate-limited', [ 'ip' => Emblem_Studio_Event_Recorder::anonymize_ip( $this->client_ip() ), 'form_id' => $form_id ] );
 			}
 			wp_send_json_error( [ 'message' => 'Too many submissions, please wait a moment.' ], 429 );
 		}
@@ -347,7 +347,7 @@ class Emblem_Studio_Ajax {
 		$missing_consent = $this->find_missing_consent_fields( (string) $form->html, $fields );
 		if ( $missing_consent ) {
 			Emblem_Studio_Logger::error( 'es_submit aborted: missing consent fields', [ 'missing' => $missing_consent, 'fields_received' => array_keys( $fields ) ] );
-			wp_send_json_error( [ 'message' => __( 'Please confirm the consent checkbox before submitting.', 'emblem-studio' ) ], 422 );
+			wp_send_json_error( [ 'message' => __( 'Please confirm the consent checkbox before submitting.', 'emblem-studio-lite' ) ], 422 );
 		}
 
 		$first_name = $value_for( 'col:f_name', Emblem_Studio_Field_Matcher::FIRST_NAME_VARIANTS );
@@ -426,7 +426,7 @@ class Emblem_Studio_Ajax {
 
 		if ( $lead_id === 0 ) {
 			Emblem_Studio_Logger::error( 'es_submit failed: the lead could not be saved', [ 'form_id' => $form_id, 'db_error' => (string) $wpdb->last_error ] );
-			wp_send_json_error( [ 'message' => __( 'Sorry, your details could not be saved. Please try again.', 'emblem-studio' ) ], 500 );
+			wp_send_json_error( [ 'message' => __( 'Sorry, your details could not be saved. Please try again.', 'emblem-studio-lite' ) ], 500 );
 		}
 
 		Emblem_Studio_Consent_Log::record(
@@ -526,12 +526,12 @@ class Emblem_Studio_Ajax {
 		$secret  = isset( $_POST['secret'] )  ? (string) wp_unslash( $_POST['secret'] )                    : '';
 		$headers = isset( $_POST['headers'] ) ? (string) wp_unslash( $_POST['headers'] )                   : '';
 		if ( $url === '' ) {
-			wp_send_json_error( [ 'message' => __( 'Please enter a URL first.', 'emblem-studio' ) ], 400 );
+			wp_send_json_error( [ 'message' => __( 'Please enter a URL first.', 'emblem-studio-lite' ) ], 400 );
 		}
 		$sample = [
 			'form_id'              => 0,
 			'form_slug'            => 'test',
-			'form_name'            => __( 'Test webhook (no real form)', 'emblem-studio' ),
+			'form_name'            => __( 'Test webhook (no real form)', 'emblem-studio-lite' ),
 			'email'                => 'test@example.com',
 			'first_name'           => 'Test',
 			'last_name'            => 'User',

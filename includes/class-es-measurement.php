@@ -51,7 +51,7 @@ final class Emblem_Studio_Measurement {
 						return false;
 					}
 					$lead = $wpdb->get_row( $wpdb->prepare(
-						'SELECT id, form_id FROM ' . Emblem_Studio_Install::table( 'leads' ) . ' WHERE id = %d FOR UPDATE', $id
+						'SELECT id, form_id FROM %i WHERE id = %d FOR UPDATE', Emblem_Studio_Install::table( 'leads' ), $id
 					) );
 					if ( ! $lead || (int) $lead->form_id !== $context['form_id'] ) {
 						return false;
@@ -74,19 +74,19 @@ final class Emblem_Studio_Measurement {
 			return [];
 		}
 		global $wpdb;
-		$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT id, form_id FROM ' . Emblem_Studio_Install::table( 'leads' ) . ' WHERE id = %d', $lead_id ) );
+		$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT id, form_id FROM %i WHERE id = %d', Emblem_Studio_Install::table( 'leads' ), $lead_id ) );
 		if ( Emblem_Studio_Measurement_Transaction::query_failed() || ! $lead ) {
-			return new WP_Error( 'es_measurement_capture_unavailable', __( 'The measurement capture could not be verified.', 'emblem-studio' ) );
+			return new WP_Error( 'es_measurement_capture_unavailable', __( 'The measurement capture could not be verified.', 'emblem-studio-lite' ) );
 		}
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			'SELECT * FROM ' . Emblem_Studio_Install::table( 'events' ) . ' WHERE lead_id = %d ORDER BY id', $lead_id
+			'SELECT * FROM %i WHERE lead_id = %d ORDER BY id', Emblem_Studio_Install::table( 'events' ), $lead_id
 		) );
 		if ( Emblem_Studio_Measurement_Transaction::query_failed() || ! is_array( $rows ) ) {
-			return new WP_Error( 'es_measurement_read_failed', __( 'Associated measurement could not be read. Export completeness cannot be confirmed.', 'emblem-studio' ) );
+			return new WP_Error( 'es_measurement_read_failed', __( 'Associated measurement could not be read. Export completeness cannot be confirmed.', 'emblem-studio-lite' ) );
 		}
 		foreach ( $rows as $row ) {
 			if ( (int) $row->form_id !== (int) $lead->form_id || $row->measurement_mode !== 'personal' ) {
-				return new WP_Error( 'es_measurement_association_invalid', __( 'Measurement association is malformed. No attribution or erasure was inferred.', 'emblem-studio' ) );
+				return new WP_Error( 'es_measurement_association_invalid', __( 'Measurement association is malformed. No attribution or erasure was inferred.', 'emblem-studio-lite' ) );
 			}
 		}
 		return $rows;
@@ -99,7 +99,7 @@ final class Emblem_Studio_Measurement {
 		if ( ! self::storage_transactional() ) { return false; }
 		return Emblem_Studio_Measurement_Transaction::run( static function () use ( $lead_id ) {
 			global $wpdb;
-			$lead = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Emblem_Studio_Install::table( 'leads' ) . ' WHERE id = %d FOR UPDATE', $lead_id ) );
+			$lead = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d FOR UPDATE', Emblem_Studio_Install::table( 'leads' ), $lead_id ) );
 			if ( ! $lead || is_wp_error( self::events_for_lead( $lead_id ) ) ) { return false; }
 			return $wpdb->delete( Emblem_Studio_Install::table( 'events' ), [ 'lead_id' => $lead_id ], [ '%d' ] );
 		} );
@@ -110,12 +110,12 @@ final class Emblem_Studio_Measurement {
 		$events = Emblem_Studio_Install::table( 'events' );
 		$leads = Emblem_Studio_Install::table( 'leads' );
 		$count = $wpdb->get_var( $wpdb->prepare(
-			"SELECT COUNT(*) FROM $events e LEFT JOIN $leads l ON l.id=e.lead_id
+			"SELECT COUNT(*) FROM %i e LEFT JOIN %i l ON l.id=e.lead_id
 			WHERE e.form_id = %d AND (
 				e.measurement_mode IS NULL OR e.measurement_mode NOT IN ('personal','aggregate')
 				OR (e.measurement_mode='personal' AND (e.lead_id IS NULL OR l.id IS NULL OR l.form_id<>e.form_id))
 				OR (e.measurement_mode='aggregate' AND (e.lead_id IS NOT NULL OR COALESCE(e.ua,'')<>'' OR COALESCE(e.visitor,'')<>'' OR COALESCE(e.ip,'')<>'' OR COALESCE(e.click_target,'')<>''))
-			)", $form_id
+			)", $events, $leads, $form_id
 		) );
 		if ( $wpdb->last_error !== '' ) {
 			$count = null;

@@ -76,7 +76,7 @@ class Emblem_Studio_Plugin {
 		if ( ! isset( $schedules['emblem_studio_minute'] ) ) {
 			$schedules['emblem_studio_minute'] = [
 				'interval' => MINUTE_IN_SECONDS,
-				'display'  => __( 'Every minute (Emblem Studio)', 'emblem-studio' ),
+				'display'  => __( 'Every minute (Emblem Studio)', 'emblem-studio-lite' ),
 			];
 		}
 		return $schedules;

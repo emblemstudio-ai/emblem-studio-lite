@@ -9,6 +9,7 @@ return [
 
 	'secrets'           => [
 		'ess_connection',
+		'es_postdecouple_cfg',
 		'emblem_studio_fk_api_key',
 		'emblem_studio_fk_api_secret',
 	],

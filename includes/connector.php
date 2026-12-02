@@ -6,7 +6,7 @@ if (! defined('ABSPATH')) {
 
 final class Emblem_Studio_SaaS_Connector
 {
-    const VERSION = '1.3.35-beta';
+    const VERSION = EMBLEM_STUDIO_VERSION;
 
     const FORMS_TRANSIENT = 'ess_connector_forms';
 
@@ -294,14 +294,14 @@ final class Emblem_Studio_SaaS_Connector
     public static function edition_label(): string
     {
         if (! self::is_connected()) {
-            return __('Emblem Studio Lite', 'emblem-studio');
+            return __('Emblem Studio Lite', 'emblem-studio-lite');
         }
         $s    = self::stored();
         $plan = isset($s['plan']) ? strtolower((string) $s['plan']) : '';
 
         return in_array($plan, ['paid', 'pro', 'agency'], true)
-            ? __('Emblem Studio Pro', 'emblem-studio')
-            : __('Emblem Studio Beta', 'emblem-studio');
+            ? __('Emblem Studio Pro', 'emblem-studio-lite')
+            : __('Emblem Studio Beta', 'emblem-studio-lite');
     }
 
     private static function connected_via(): ?string
@@ -536,8 +536,8 @@ final class Emblem_Studio_SaaS_Connector
         <div id="es-import-overlay" class="es-import-overlay" role="status" aria-live="polite">
             <div class="es-import-card">
                 <div class="es-import-spinner"></div>
-                <h2><?php esc_html_e('Setting up your account…', 'emblem-studio'); ?></h2>
-                <p><?php esc_html_e('Importing your assets, stats and leads from this site. This can take a while on sites with a lot of history. You can leave this page — the import keeps running without you, and it’ll be done when you come back.', 'emblem-studio'); ?></p>
+                <h2><?php esc_html_e('Setting up your account…', 'emblem-studio-lite'); ?></h2>
+                <p><?php esc_html_e('Importing your assets, stats and leads from this site. This can take a while on sites with a lot of history. You can leave this page — the import keeps running without you, and it’ll be done when you come back.', 'emblem-studio-lite'); ?></p>
                 <p id="es-import-progress" style="font-variant-numeric:tabular-nums;color:#50575e;font-size:13px;min-height:18px;margin:8px 0 0;"></p>
             </div>
         </div>
@@ -550,11 +550,11 @@ final class Emblem_Studio_SaaS_Connector
             var frame = document.getElementById('es-embed-frame');
             var out   = document.getElementById('es-import-progress');
             var I18N  = <?php echo wp_json_encode([
-                'counting' => __('Working…', 'emblem-studio'),
+                'counting' => __('Working…', 'emblem-studio-lite'),
                 /* translators: 1: rows imported so far, 2: total rows. */
-                'progress' => __('%1$s of %2$s records imported', 'emblem-studio'),
-                'finishing' => __('Finishing up…', 'emblem-studio'),
-                'waiting'  => __('Emblem Studio is busy — waiting to retry. Nothing is lost; this picks up where it left off.', 'emblem-studio'),
+                'progress' => __('%1$s of %2$s records imported', 'emblem-studio-lite'),
+                'finishing' => __('Finishing up…', 'emblem-studio-lite'),
+                'waiting'  => __('Emblem Studio is busy — waiting to retry. Nothing is lost; this picks up where it left off.', 'emblem-studio-lite'),
             ]); ?>;
 
             function num(n) { try { return n.toLocaleString(); } catch (e) { return String(n); } }
@@ -608,13 +608,13 @@ final class Emblem_Studio_SaaS_Connector
         <div class="wrap">
             <div style="max-width:560px;margin:8vh auto;text-align:center;background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:40px 32px;">
                 <div style="font-size:40px;line-height:1;margin-bottom:12px;">🔌</div>
-                <h1 style="font-size:22px;margin:0 0 8px;"><?php esc_html_e('The dashboard is paused', 'emblem-studio'); ?></h1>
+                <h1 style="font-size:22px;margin:0 0 8px;"><?php esc_html_e('The dashboard is paused', 'emblem-studio-lite'); ?></h1>
                 <p style="color:#50575e;font-size:14px;margin:0 0 24px;">
-                    <?php esc_html_e('We couldn’t reach your Emblem Studio account just now. If Emblem Studio was briefly unavailable, Try again picks up where you left off. If you signed out or were removed, sign in again to reconnect — or decouple to switch this site back to the Lite plugin.', 'emblem-studio'); ?>
+                    <?php esc_html_e('We couldn’t reach your Emblem Studio account just now. If Emblem Studio was briefly unavailable, Try again picks up where you left off. If you signed out or were removed, sign in again to reconnect — or decouple to switch this site back to the Lite plugin.', 'emblem-studio-lite'); ?>
                 </p>
                 <div style="display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;">
-                    <a href="<?php echo esc_url($retry_url); ?>" class="button button-primary button-hero"><?php esc_html_e('Try again', 'emblem-studio'); ?></a>
-                    <a href="<?php echo esc_url($sign_in_url); ?>" class="button button-hero"><?php esc_html_e('Sign in again', 'emblem-studio'); ?></a>
+                    <a href="<?php echo esc_url($retry_url); ?>" class="button button-primary button-hero"><?php esc_html_e('Try again', 'emblem-studio-lite'); ?></a>
+                    <a href="<?php echo esc_url($sign_in_url); ?>" class="button button-hero"><?php esc_html_e('Sign in again', 'emblem-studio-lite'); ?></a>
                     <?php echo $decouple; // phpcs:ignore ?>
                 </div>
             </div>
@@ -628,32 +628,32 @@ final class Emblem_Studio_SaaS_Connector
         $name = get_bloginfo('name');
         ?>
         <div class="wrap">
-            <h1 style="font-family:'Titillium Web','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;"><?php esc_html_e('Emblem Studio account', 'emblem-studio'); ?></h1>
+            <h1 style="font-family:'Titillium Web','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;"><?php esc_html_e('Emblem Studio account', 'emblem-studio-lite'); ?></h1>
             <div style="max-width:620px;background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-top:16px;">
                 <p style="font-size:14px;margin:0 0 4px;">
                     <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#46b450;margin-right:8px;"></span>
-                    <strong><?php esc_html_e('Connected', 'emblem-studio'); ?></strong>
+                    <strong><?php esc_html_e('Connected', 'emblem-studio-lite'); ?></strong>
                 </p>
                 <p style="color:#50575e;font-size:13px;margin:0 0 16px;">
                     <?php
                     printf(
                         /* translators: 1: site name, 2: SaaS base URL */
-                        esc_html__('“%1$s” is connected to Emblem Studio at %2$s. Your sidebar pages now show your live Emblem Studio dashboard.', 'emblem-studio'),
+                        esc_html__('“%1$s” is connected to Emblem Studio at %2$s. Your sidebar pages now show your live Emblem Studio dashboard.', 'emblem-studio-lite'),
                         esc_html($name),
                         '<code>'.esc_html($cfg['api_base']).'</code>'
                     );
                     ?>
                 </p>
                 <p style="color:#646970;font-size:12px;margin:0 0 16px;">
-                    <?php esc_html_e('Your leads, subscribers and stats stay in sync with your Emblem Studio account for as long as this site is connected.', 'emblem-studio'); ?>
+                    <?php esc_html_e('Your leads, subscribers and stats stay in sync with your Emblem Studio account for as long as this site is connected.', 'emblem-studio-lite'); ?>
                 </p>
                 <?php if (self::connected_via() === 'constants') : ?>
                     <p style="color:#646970;font-size:12px;margin:0 0 4px;">
-                        <?php esc_html_e('This connection is set in wp-config.php (ESS_API_BASE / ESS_SITE_ID / ESS_SITE_TOKEN). To disconnect, remove those constants.', 'emblem-studio'); ?>
+                        <?php esc_html_e('This connection is set in wp-config.php (ESS_API_BASE / ESS_SITE_ID / ESS_SITE_TOKEN). To disconnect, remove those constants.', 'emblem-studio-lite'); ?>
                     </p>
                 <?php else : ?>
                     <p style="color:#646970;font-size:12px;margin:0 0 20px;">
-                        <?php esc_html_e('Decoupling disconnects this site and reverts the dashboard to the built-in Lite plugin. The leads, subscribers and stats already synced stay in your Emblem Studio account — disconnecting does not delete them there. You can reconnect anytime.', 'emblem-studio'); ?>
+                        <?php esc_html_e('Decoupling disconnects this site and reverts the dashboard to the built-in Lite plugin. The leads, subscribers and stats already synced stay in your Emblem Studio account — disconnecting does not delete them there. You can reconnect anytime.', 'emblem-studio-lite'); ?>
                     </p>
                     <?php echo self::decouple_form_html(); // phpcs:ignore ?>
                 <?php endif; ?>
@@ -674,32 +674,32 @@ final class Emblem_Studio_SaaS_Connector
         ?>
         <div class="wrap">
             <div style="max-width:520px;margin:6vh auto;text-align:center;background:#fff;border:1px solid #dcdcde;border-radius:14px;padding:40px 32px;">
-                <h1 style="font-family:'Titillium Web','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:24px;margin:0 0 8px;"><?php esc_html_e('Connect to Emblem Studio', 'emblem-studio'); ?></h1>
+                <h1 style="font-family:'Titillium Web','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:24px;margin:0 0 8px;"><?php esc_html_e('Connect to Emblem Studio', 'emblem-studio-lite'); ?></h1>
                 <p style="color:#50575e;font-size:14px;margin:0 0 8px;">
-                    <?php esc_html_e('Sign in to your Emblem Studio account to manage this site’s forms, popups and reports right here in WordPress.', 'emblem-studio'); ?>
+                    <?php esc_html_e('Sign in to your Emblem Studio account to manage this site’s forms, popups and reports right here in WordPress.', 'emblem-studio-lite'); ?>
                 </p>
                 <p style="color:#646970;font-size:12px;margin:0 0 8px;">
                     <?php
                     printf(
                         /* translators: %s: link to the sign-up page */
-                        esc_html__('A secure Emblem Studio sign-in window will open. No account yet? %s.', 'emblem-studio'),
-                        '<a href="'.esc_url(rtrim($api, '/').'/signup').'" target="_blank" rel="noopener">'.esc_html__('Create one for free', 'emblem-studio').'</a>'
+                        esc_html__('A secure Emblem Studio sign-in window will open. No account yet? %s.', 'emblem-studio-lite'),
+                        '<a href="'.esc_url(rtrim($api, '/').'/signup').'" target="_blank" rel="noopener">'.esc_html__('Create one for free', 'emblem-studio-lite').'</a>'
                     );
                     ?>
                 </p>
                 <p style="color:#646970;font-size:12px;margin:0 0 22px;">
-                    <?php esc_html_e('Connecting copies this site’s existing leads, subscribers and stats into your Emblem Studio account, and keeps them in sync from then on. You’ll confirm this on the next screen.', 'emblem-studio'); ?>
+                    <?php esc_html_e('Connecting copies this site’s existing leads, subscribers and stats into your Emblem Studio account, and keeps them in sync from then on. While connected, opening Emblem Studio here also sends your WordPress user name, display name and role, so the dashboard knows who you are. You’ll confirm this on the next screen.', 'emblem-studio-lite'); ?>
                 </p>
                 <p>
                     <button id="es-connect-btn" type="button" class="button button-primary button-hero">
-                        <?php esc_html_e('Sign in to connect', 'emblem-studio'); ?>
+                        <?php esc_html_e('Sign in to connect', 'emblem-studio-lite'); ?>
                     </button>
                 </p>
                 <p style="color:#646970;font-size:12px;margin:6px 0 0;">
                     <?php
                     printf(
                         /* translators: %s: the Emblem Studio address this site connects to, e.g. emblemstudio.ai */
-                        esc_html__('Connects to %s', 'emblem-studio'),
+                        esc_html__('Connects to %s', 'emblem-studio-lite'),
                         '<strong>'.esc_html($host).'</strong>'
                     );
                     ?>
@@ -731,19 +731,19 @@ final class Emblem_Studio_SaaS_Connector
             btn.addEventListener('click', function () {
                 statusEl.textContent = '';
                 popup = window.open(POPUP, 'es-connect', 'popup,width=480,height=720');
-                if (! popup) { statusEl.textContent = <?php echo wp_json_encode(__('Please allow pop-ups for this site, then click again.', 'emblem-studio')); ?>; }
+                if (! popup) { statusEl.textContent = <?php echo wp_json_encode(__('Please allow pop-ups for this site, then click again.', 'emblem-studio-lite')); ?>; }
             });
 
             window.addEventListener('message', function (e) {
                 var d = e.data || {};
                 // Only the sign-in window this page opened, on Emblem Studio's own
                 // address, may hand over a grant. The state nonce alone was not
-                // enough: a popup on any server receives it in its URL (audit SEC-1).
+                // enough: a popup on any server receives it in its URL.
                 // The grant is then verified when WordPress pairs server-side.
                 if (! popup || e.source !== popup || ORIGINS.indexOf(e.origin) === -1) { return; }
                 if (! d || d.type !== 'es-connect' || d.state !== STATE || ! d.grant) { return; }
 
-                statusEl.textContent = <?php echo wp_json_encode(__('Connecting…', 'emblem-studio')); ?>;
+                statusEl.textContent = <?php echo wp_json_encode(__('Connecting…', 'emblem-studio-lite')); ?>;
                 var form = new FormData();
                 form.append('action', 'es_connect_complete');
                 form.append('_ajax_nonce', NONCE);
@@ -755,11 +755,11 @@ final class Emblem_Studio_SaaS_Connector
                         if (j && j.success && j.data && j.data.redirect) {
                             window.location.href = j.data.redirect;
                         } else {
-                            statusEl.textContent = (j && j.data && j.data.message) || <?php echo wp_json_encode(__('Connecting failed. Please try again.', 'emblem-studio')); ?>;
+                            statusEl.textContent = (j && j.data && j.data.message) || <?php echo wp_json_encode(__('Connecting failed. Please try again.', 'emblem-studio-lite')); ?>;
                         }
                     })
                     .catch(function () {
-                        statusEl.textContent = <?php echo wp_json_encode(__('Couldn’t reach WordPress to finish connecting. Please try again.', 'emblem-studio')); ?>;
+                        statusEl.textContent = <?php echo wp_json_encode(__('Couldn’t reach WordPress to finish connecting. Please try again.', 'emblem-studio-lite')); ?>;
                     });
             });
         })();
@@ -769,19 +769,19 @@ final class Emblem_Studio_SaaS_Connector
 
     private static function decouple_form_html(): string
     {
-        $confirm = esc_js(__('Decouple this site? The dashboard will switch back to the WordPress Lite plugin. The leads, subscribers and stats already synced stay in your Emblem Studio account — decoupling does not delete them there. You can reconnect anytime.', 'emblem-studio'));
+        $confirm = esc_js(__('Decouple this site? The dashboard will switch back to the WordPress Lite plugin. The leads, subscribers and stats already synced stay in your Emblem Studio account — decoupling does not delete them there. You can reconnect anytime.', 'emblem-studio-lite'));
 
         return '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" style="margin:0;" onsubmit="return confirm(\''.$confirm.'\');">'
             .'<input type="hidden" name="action" value="es_decouple" />'
             .wp_nonce_field('es_decouple', '_wpnonce', true, false)
-            .'<button type="submit" class="button">'.esc_html__('Decouple account', 'emblem-studio').'</button>'
+            .'<button type="submit" class="button">'.esc_html__('Decouple account', 'emblem-studio-lite').'</button>'
             .'</form>';
     }
 
     public static function handle_connect(): void
     {
         if (! current_user_can('manage_options')) {
-            wp_die(esc_html__('You do not have permission to do this.', 'emblem-studio'), '', ['response' => 403]);
+            wp_die(esc_html__('You do not have permission to do this.', 'emblem-studio-lite'), '', ['response' => 403]);
         }
         check_admin_referer('es_connect');
 
@@ -792,7 +792,7 @@ final class Emblem_Studio_SaaS_Connector
     public static function handle_connect_complete(): void
     {
         if (! current_user_can('manage_options')) {
-            wp_send_json_error(['message' => __('You do not have permission to do this.', 'emblem-studio')], 403);
+            wp_send_json_error(['message' => __('You do not have permission to do this.', 'emblem-studio-lite')], 403);
         }
         check_ajax_referer('es_connect_complete');
 
@@ -800,7 +800,7 @@ final class Emblem_Studio_SaaS_Connector
         $api = self::connect_api();
 
         if ($grant === '') {
-            wp_send_json_error(['message' => __('Something went wrong signing in. Please try again.', 'emblem-studio')]);
+            wp_send_json_error(['message' => __('Something went wrong signing in. Please try again.', 'emblem-studio-lite')]);
         }
 
         $res = wp_remote_post($api.'/v1/embed/connect/pair', [
@@ -819,7 +819,7 @@ final class Emblem_Studio_SaaS_Connector
         if ($code !== 200 || ! is_array($body) || empty($body['site_id']) || empty($body['embed_token'])) {
             $msg = is_array($body) && ! empty($body['message'])
                 ? (string) $body['message']
-                : __('Couldn’t reach Emblem Studio to connect. Please try again.', 'emblem-studio');
+                : __('Couldn’t reach Emblem Studio to connect. Please try again.', 'emblem-studio-lite');
             wp_send_json_error(['message' => $msg]);
         }
 
@@ -1778,7 +1778,7 @@ final class Emblem_Studio_SaaS_Connector
     public static function handle_decouple(): void
     {
         if (! current_user_can('manage_options')) {
-            wp_die(esc_html__('You do not have permission to do this.', 'emblem-studio'), '', ['response' => 403]);
+            wp_die(esc_html__('You do not have permission to do this.', 'emblem-studio-lite'), '', ['response' => 403]);
         }
         check_admin_referer('es_decouple');
 
@@ -1890,8 +1890,8 @@ final class Emblem_Studio_SaaS_Connector
         }
         $url = admin_url('admin.php?page=emblem-studio-account');
         echo '<div class="notice notice-info"><p>'
-            .esc_html__('Sign in to Emblem Studio to manage this site’s forms and reports right here in WordPress.', 'emblem-studio')
-            .' <a href="'.esc_url($url).'">'.esc_html__('Sign in', 'emblem-studio').'</a></p></div>';
+            .esc_html__('Sign in to Emblem Studio to manage this site’s forms and reports right here in WordPress.', 'emblem-studio-lite')
+            .' <a href="'.esc_url($url).'">'.esc_html__('Sign in', 'emblem-studio-lite').'</a></p></div>';
     }
 
     private const AUTO_SHELLS = ['popup-auto', 'ribbon', 'slide-in'];
@@ -1928,6 +1928,9 @@ final class Emblem_Studio_SaaS_Connector
         }
 
         $forms = self::forms($cfg);
+        if (self::nothing_live()) {
+            return;
+        }
 
         $admin_frame = class_exists('Emblem_Studio_Display_Rules') && Emblem_Studio_Display_Rules::is_admin_frame();
 
@@ -1945,11 +1948,13 @@ final class Emblem_Studio_SaaS_Connector
         }
 
         $skip = class_exists('Emblem_Studio_No_Delay')
-            ? ' '.Emblem_Studio_No_Delay::ATTRS
-            : ' data-cfasync="false" data-no-optimize="1" data-no-defer="1" data-no-minify="1"';
+            ? Emblem_Studio_No_Delay::attribute_map()
+            : ['data-cfasync' => 'false', 'data-no-optimize' => '1', 'data-no-defer' => '1', 'data-no-minify' => '1'];
 
-        echo '<script'.$skip.'>window.EmblemStudio = Object.assign(window.EmblemStudio || {}, '
-            .wp_json_encode($config).');</script>'."\n";
+        wp_print_inline_script_tag(
+            'window.EmblemStudio = Object.assign(window.EmblemStudio || {}, '.wp_json_encode($config).');',
+            $skip
+        );
 
         foreach ($forms as $form) {
             $key = isset($form['public_key']) && $form['public_key'] !== ''
@@ -1971,7 +1976,10 @@ final class Emblem_Studio_SaaS_Connector
             }
         }
 
-        printf('<script%s src="%s" defer></script>'."\n", $skip, esc_url($cfg['api_base'].'/embed/embed.js'));
+        wp_print_script_tag($skip + [
+            'src'   => esc_url($cfg['api_base'].'/embed/embed.js'),
+            'defer' => true,
+        ]);
     }
 
     private static function context(): array
@@ -2065,7 +2073,17 @@ final class Emblem_Studio_SaaS_Connector
     private static function store_embed_copy(array $payload, bool $failed): void
     {
         $at = $failed ? time() - self::EMBED_FRESH_SECONDS + self::EMBED_RETRY_SECONDS : time();
-        update_option(self::EMBED_COPY_OPTION, ['at' => $at, 'payload' => $payload], false);
+        update_option(self::EMBED_COPY_OPTION, ['at' => $at, 'ok' => ! $failed, 'payload' => $payload], false);
+    }
+
+    private static function nothing_live(): bool
+    {
+        $copy = get_option(self::EMBED_COPY_OPTION);
+
+        return is_array($copy)
+            && ! empty($copy['ok'])
+            && isset($copy['payload']['active'])
+            && $copy['payload']['active'] === 0;
     }
 
     private static function download_embed(array $cfg): ?array
@@ -2091,6 +2109,7 @@ final class Emblem_Studio_SaaS_Connector
             'data'    => (is_array($body) && isset($body['data']) && is_array($body['data'])) ? $body['data'] : [],
             'wp_map'  => (is_array($body) && isset($body['wp_map']) && is_array($body['wp_map'])) ? $body['wp_map'] : [],
             'wp_keys' => (is_array($body) && isset($body['wp_keys']) && is_array($body['wp_keys'])) ? $body['wp_keys'] : [],
+            'active'  => (is_array($body) && isset($body['active']) && is_int($body['active'])) ? $body['active'] : null,
         ];
     }
 

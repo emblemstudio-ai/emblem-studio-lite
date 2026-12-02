@@ -120,18 +120,19 @@ class Emblem_Studio_FunnelKit {
 		global $wpdb;
 		$terms = $wpdb->prefix . 'bwfan_terms';
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $terms ) ) === $terms ) {
-			$cols = $wpdb->get_col( "SHOW COLUMNS FROM `$terms`" );
+			$cols = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $terms ) );
 			$id_col   = self::pick_col( $cols, [ 'ID', 'id', 'term_id' ] );
 			$name_col = self::pick_col( $cols, [ 'name', 'title' ] );
 			$type_col = self::pick_col( $cols, [ 'type', 'term_type', 'taxonomy' ] );
 			if ( $id_col && $name_col ) {
 				if ( $type_col ) {
 					$rows = $wpdb->get_results( $wpdb->prepare(
-						"SELECT `$id_col` as id, `$name_col` as name FROM `$terms` WHERE `$type_col` IN (%s, %s, %s, %s, %s) ORDER BY `$name_col` ASC",
-						'2', 'list', 'lists', 'bwf-list', 'bwfan-list'
+						'SELECT %i as id, %i as name FROM %i WHERE %i IN (%s, %s, %s, %s, %s) ORDER BY %i ASC',
+						$id_col, $name_col, $terms, $type_col,
+						'2', 'list', 'lists', 'bwf-list', 'bwfan-list', $name_col
 					) );
 				} else {
-					$rows = $wpdb->get_results( "SELECT `$id_col` as id, `$name_col` as name FROM `$terms` ORDER BY `$name_col` ASC" );
+					$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT %i as id, %i as name FROM %i ORDER BY %i ASC', $id_col, $name_col, $terms, $name_col ) );
 				}
 				if ( $rows ) {
 					return self::normalize_lookup( $rows );
@@ -146,11 +147,11 @@ class Emblem_Studio_FunnelKit {
 		];
 		foreach ( $candidates as $table ) {
 			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table ) {
-				$cols = $wpdb->get_col( "SHOW COLUMNS FROM `$table`" );
+				$cols = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $table ) );
 				$id_col   = self::pick_col( $cols, [ 'ID', 'id', 'list_id' ] );
 				$name_col = self::pick_col( $cols, [ 'name', 'title', 'list_name' ] );
 				if ( $id_col && $name_col ) {
-					$rows = $wpdb->get_results( "SELECT `$id_col` as id, `$name_col` as name FROM `$table` ORDER BY `$name_col` ASC" );
+					$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT %i as id, %i as name FROM %i ORDER BY %i ASC', $id_col, $name_col, $table, $name_col ) );
 					Emblem_Studio_Logger::info( 'Lists loaded via table probe', [ 'table' => $table, 'count' => is_array( $rows ) ? count( $rows ) : 0 ] );
 					return self::normalize_lookup( $rows );
 				}
@@ -180,14 +181,15 @@ class Emblem_Studio_FunnelKit {
 		global $wpdb;
 		$terms = $wpdb->prefix . 'bwfan_terms';
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $terms ) ) === $terms ) {
-			$cols = $wpdb->get_col( "SHOW COLUMNS FROM `$terms`" );
+			$cols = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $terms ) );
 			$id_col   = self::pick_col( $cols, [ 'ID', 'id', 'term_id' ] );
 			$name_col = self::pick_col( $cols, [ 'name', 'title' ] );
 			$type_col = self::pick_col( $cols, [ 'type', 'term_type', 'taxonomy' ] );
 			if ( $id_col && $name_col && $type_col ) {
 				$rows = $wpdb->get_results( $wpdb->prepare(
-					"SELECT `$id_col` as id, `$name_col` as name FROM `$terms` WHERE `$type_col` IN (%s, %s, %s, %s, %s) ORDER BY `$name_col` ASC",
-					'1', 'tag', 'tags', 'bwf-tag', 'bwfan-tag'
+					'SELECT %i as id, %i as name FROM %i WHERE %i IN (%s, %s, %s, %s, %s) ORDER BY %i ASC',
+					$id_col, $name_col, $terms, $type_col,
+					'1', 'tag', 'tags', 'bwf-tag', 'bwfan-tag', $name_col
 				) );
 				return self::normalize_lookup( (array) $rows );
 			}
@@ -199,15 +201,15 @@ class Emblem_Studio_FunnelKit {
 		$groups = [];
 
 		$contact_group = [
-			'label'  => __( 'Contact', 'emblem-studio' ),
+			'label'  => __( 'Contact', 'emblem-studio-lite' ),
 			'fields' => [
-				[ 'key' => 'col:email',      'label' => __( 'Email', 'emblem-studio' ),      'kind' => 'email',  'required' => true ],
-				[ 'key' => 'col:f_name',     'label' => __( 'First Name', 'emblem-studio' ), 'kind' => 'text' ],
-				[ 'key' => 'col:l_name',     'label' => __( 'Last Name', 'emblem-studio' ),  'kind' => 'text' ],
-				[ 'key' => 'col:contact_no', 'label' => __( 'Phone', 'emblem-studio' ),      'kind' => 'tel' ],
-				[ 'key' => 'col:country',    'label' => __( 'Country (ISO code)', 'emblem-studio' ), 'kind' => 'text' ],
-				[ 'key' => 'col:state',      'label' => __( 'State', 'emblem-studio' ),      'kind' => 'text' ],
-				[ 'key' => 'col:timezone',   'label' => __( 'Timezone', 'emblem-studio' ),   'kind' => 'text' ],
+				[ 'key' => 'col:email',      'label' => __( 'Email', 'emblem-studio-lite' ),      'kind' => 'email',  'required' => true ],
+				[ 'key' => 'col:f_name',     'label' => __( 'First Name', 'emblem-studio-lite' ), 'kind' => 'text' ],
+				[ 'key' => 'col:l_name',     'label' => __( 'Last Name', 'emblem-studio-lite' ),  'kind' => 'text' ],
+				[ 'key' => 'col:contact_no', 'label' => __( 'Phone', 'emblem-studio-lite' ),      'kind' => 'tel' ],
+				[ 'key' => 'col:country',    'label' => __( 'Country (ISO code)', 'emblem-studio-lite' ), 'kind' => 'text' ],
+				[ 'key' => 'col:state',      'label' => __( 'State', 'emblem-studio-lite' ),      'kind' => 'text' ],
+				[ 'key' => 'col:timezone',   'label' => __( 'Timezone', 'emblem-studio-lite' ),   'kind' => 'text' ],
 			],
 		];
 		$contact_group['fields'] = array_map(
@@ -225,19 +227,20 @@ class Emblem_Studio_FunnelKit {
 			return $groups;
 		}
 
-		$rows = $wpdb->get_results(
+		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT cf.ID AS field_id, cf.name AS field_name, cf.slug AS field_slug, cf.type AS field_type, cf.meta AS field_meta, cf.gid AS group_id, fg.name AS group_name
-			FROM $fields_tbl AS cf
-			LEFT JOIN $groups_tbl AS fg ON cf.gid = fg.ID
-			ORDER BY COALESCE(fg.name, 'zzz'), cf.name ASC"
-		);
+			FROM %i AS cf
+			LEFT JOIN %i AS fg ON cf.gid = fg.ID
+			ORDER BY COALESCE(fg.name, 'zzz'), cf.name ASC",
+			$fields_tbl, $groups_tbl
+		) );
 		if ( ! $rows ) {
 			return $groups;
 		}
 
 		$by_group = [];
 		foreach ( $rows as $r ) {
-			$group_label = $r->group_name ? (string) $r->group_name : __( 'Other custom fields', 'emblem-studio' );
+			$group_label = $r->group_name ? (string) $r->group_name : __( 'Other custom fields', 'emblem-studio-lite' );
 			$by_group[ $group_label ][] = [
 				'key'     => 'slug:' . (string) $r->field_slug,
 				'label'   => (string) $r->field_name,

@@ -76,7 +76,7 @@ class Emblem_Studio_REST {
 		foreach ( $found as $p ) {
 			$out[] = [
 				'id'    => (int) $p->ID,
-				'title' => $p->post_title !== '' ? $p->post_title : __( '(no title)', 'emblem-studio' ),
+				'title' => $p->post_title !== '' ? $p->post_title : __( '(no title)', 'emblem-studio-lite' ),
 			];
 		}
 		return rest_ensure_response( $out );

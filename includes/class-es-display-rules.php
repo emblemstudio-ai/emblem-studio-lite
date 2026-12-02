@@ -66,14 +66,14 @@ class Emblem_Studio_Display_Rules {
 
 	public static function wc_page_labels(): array {
 		return [
-			'cart'             => __( 'Cart',             'emblem-studio' ),
-			'checkout'         => __( 'Checkout',         'emblem-studio' ),
-			'account'          => __( 'My account',       'emblem-studio' ),
-			'shop'             => __( 'Shop',             'emblem-studio' ),
-			'product'          => __( 'Product page',     'emblem-studio' ),
-			'product_archive'  => __( 'Product taxonomy archive', 'emblem-studio' ),
-			'product_category' => __( 'Product category', 'emblem-studio' ),
-			'product_tag'      => __( 'Product tag',      'emblem-studio' ),
+			'cart'             => __( 'Cart',             'emblem-studio-lite' ),
+			'checkout'         => __( 'Checkout',         'emblem-studio-lite' ),
+			'account'          => __( 'My account',       'emblem-studio-lite' ),
+			'shop'             => __( 'Shop',             'emblem-studio-lite' ),
+			'product'          => __( 'Product page',     'emblem-studio-lite' ),
+			'product_archive'  => __( 'Product taxonomy archive', 'emblem-studio-lite' ),
+			'product_category' => __( 'Product category', 'emblem-studio-lite' ),
+			'product_tag'      => __( 'Product tag',      'emblem-studio-lite' ),
 		];
 	}
 

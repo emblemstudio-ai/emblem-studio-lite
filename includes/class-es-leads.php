@@ -60,8 +60,9 @@ class Emblem_Studio_Leads {
 					break;
 				case 'pending':
 					$forms     = Emblem_Studio_Install::table( 'forms' );
-					$clauses[] = "l.funnelkit_pushed = 0 AND (l.error IS NULL OR l.error = %s) AND (l.form_id IS NULL OR l.form_id NOT IN (SELECT id FROM $forms WHERE funnelkit_enabled = 0))";
+					$clauses[] = 'l.funnelkit_pushed = 0 AND (l.error IS NULL OR l.error = %s) AND (l.form_id IS NULL OR l.form_id NOT IN (SELECT id FROM %i WHERE funnelkit_enabled = 0))';
 					$args[]    = '';
+					$args[]    = $forms;
 					break;
 			}
 		}
@@ -86,14 +87,15 @@ class Emblem_Studio_Leads {
 		$f = $filters;
 		$f['kind'] = 'all';
 		$where = self::build_where( $f );
-		$sql = "SELECT
+		$where_sql = $where['sql'];
+		$row = $wpdb->get_row( $wpdb->prepare(
+			"SELECT
 			SUM(CASE WHEN l.is_bot = 0 THEN 1 ELSE 0 END) AS humans,
 			SUM(CASE WHEN l.is_bot = 1 THEN 1 ELSE 0 END) AS bots,
 			COUNT(*) AS total
-			FROM $leads l {$where['sql']}";
-		$row = $where['args']
-			? $wpdb->get_row( $wpdb->prepare( $sql, $where['args'] ) )
-			: $wpdb->get_row( $sql );
+			FROM %i l $where_sql",
+			array_merge( [ $leads ], $where['args'] )
+		) );
 		return [
 			'humans' => (int) ( $row->humans ?? 0 ),
 			'bots'   => (int) ( $row->bots ?? 0 ),
@@ -115,22 +117,24 @@ class Emblem_Studio_Leads {
 		$filters = is_array( $filters ) ? $filters : [];
 
 		$where = self::build_where( $filters );
+		$where_sql = $where['sql'];
 
-		$count_sql = "SELECT COUNT(*) FROM $leads l {$where['sql']}";
-		$total     = (int) ( $where['args'] ? $wpdb->get_var( $wpdb->prepare( $count_sql, $where['args'] ) ) : $wpdb->get_var( $count_sql ) );
+		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i l $where_sql", array_merge( [ $leads ], $where['args'] ) ) );
 
-		$rows_sql = "SELECT l.id, l.created_at, l.email, l.extra_fields,
+		$args = array_merge( [ $leads, $forms ], $where['args'], [ self::PER_PAGE, $offset ] );
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT l.id, l.created_at, l.email, l.extra_fields,
 				l.funnelkit_pushed, l.funnelkit_contact_id, l.error,
 				l.is_bot, l.bot_signals, l.ip, l.source,
 				f.id AS form_id, f.name AS form_name, f.slug AS form_slug,
 				f.funnelkit_enabled AS form_fk_enabled
-			FROM $leads l
-			LEFT JOIN $forms f ON f.id = l.form_id
-			{$where['sql']}
+			FROM %i l
+			LEFT JOIN %i f ON f.id = l.form_id
+			$where_sql
 			ORDER BY l.id DESC
-			LIMIT %d OFFSET %d";
-		$args = array_merge( $where['args'], [ self::PER_PAGE, $offset ] );
-		$rows = $wpdb->get_results( $wpdb->prepare( $rows_sql, $args ) );
+			LIMIT %d OFFSET %d",
+			$args
+		) );
 
 		return [ 'rows' => $rows ?: [], 'total' => $total ];
 	}
@@ -145,8 +149,8 @@ class Emblem_Studio_Leads {
 		$in  = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in is a placeholder list.
 		$with_leads = $wpdb->get_col( $wpdb->prepare(
-			'SELECT DISTINCT form_id FROM ' . Emblem_Studio_Install::table( 'leads' ) . " WHERE form_id IN ($in)",
-			$ids
+			"SELECT DISTINCT form_id FROM %i WHERE form_id IN ($in)",
+			array_merge( [ Emblem_Studio_Install::table( 'leads' ) ], $ids )
 		) );
 		$with_leads = array_flip( array_map( 'intval', $with_leads ?: [] ) );
 
@@ -175,18 +179,18 @@ class Emblem_Studio_Leads {
 		}
 
 		if ( empty( $signals['ts_received'] ) ) {
-			$trap = __( 'The hidden trap came back filled, and the submission carried no valid time stamp, so it never ran our script.', 'emblem-studio' );
+			$trap = __( 'The hidden trap came back filled, and the submission carried no valid time stamp, so it never ran our script.', 'emblem-studio-lite' );
 		} elseif ( ! empty( $signals['clock_skew'] ) ) {
 			$ahead = abs( round( ( (int) ( $signals['elapsed_ms'] ?? 0 ) ) / 1000, 1 ) );
 			/* translators: %s: seconds this visitor's device clock runs ahead of the server's. */
-			$trap  = sprintf( __( "The hidden trap came back filled, but this visitor's device clock runs about %ss ahead of ours, so the speed check had nothing readable to go on.", 'emblem-studio' ), $ahead );
+			$trap  = sprintf( __( "The hidden trap came back filled, but this visitor's device clock runs about %ss ahead of ours, so the speed check had nothing readable to go on.", 'emblem-studio-lite' ), $ahead );
 		} else {
 			$seconds = round( ( (int) ( $signals['elapsed_ms'] ?? 0 ) ) / 1000, 1 );
 			$trap = ( $signals['timing'] ?? null ) === 'stamp'
 				/* translators: %s: seconds between the visitor starting on the form and the submission. */
-				? sprintf( __( 'The hidden trap came back filled, and the form was sent %ss after the visitor started on it.', 'emblem-studio' ), $seconds )
+				? sprintf( __( 'The hidden trap came back filled, and the form was sent %ss after the visitor started on it.', 'emblem-studio-lite' ), $seconds )
 				/* translators: %s: seconds between the form appearing and the submission. */
-				: sprintf( __( 'The hidden trap came back filled, and the form was sent %ss after it appeared.', 'emblem-studio' ), $seconds );
+				: sprintf( __( 'The hidden trap came back filled, and the form was sent %ss after it appeared.', 'emblem-studio-lite' ), $seconds );
 		}
 
 		$ua = (string) ( $signals['ua_bot'] ?? '' );
@@ -194,17 +198,17 @@ class Emblem_Studio_Leads {
 
 		if ( $ua !== '' && $dc !== '' ) {
 			/* translators: 1: bot name from the user agent, 2: cloud provider name. */
-			$backing = sprintf( __( 'The browser called itself %1$s, from a %2$s address. That is a bot.', 'emblem-studio' ), $ua, $dc );
+			$backing = sprintf( __( 'The browser called itself %1$s, from a %2$s address. That is a bot.', 'emblem-studio-lite' ), $ua, $dc );
 		} elseif ( $ua !== '' ) {
 			/* translators: %s: bot name from the user agent. */
-			$backing = sprintf( __( 'The browser called itself %s. That is a bot.', 'emblem-studio' ), $ua );
+			$backing = sprintf( __( 'The browser called itself %s. That is a bot.', 'emblem-studio-lite' ), $ua );
 		} elseif ( $dc !== '' ) {
 			/* translators: %s: cloud provider name. */
-			$backing = sprintf( __( 'It came from a %s address, which is a server rather than a home or phone connection. That is a bot.', 'emblem-studio' ), $dc );
+			$backing = sprintf( __( 'It came from a %s address, which is a server rather than a home or phone connection. That is a bot.', 'emblem-studio-lite' ), $dc );
 		} elseif ( $is_bot ) {
-			$backing = __( 'Nothing else backs that up: an ordinary browser, on an ordinary connection.', 'emblem-studio' );
+			$backing = __( 'Nothing else backs that up: an ordinary browser, on an ordinary connection.', 'emblem-studio-lite' );
 		} else {
-			$backing = __( 'Nothing else identified a bot either, so it counted as a person.', 'emblem-studio' );
+			$backing = __( 'Nothing else identified a bot either, so it counted as a person.', 'emblem-studio-lite' );
 		}
 
 		return $trap . ' ' . $backing;
@@ -238,14 +242,14 @@ class Emblem_Studio_Leads {
 	public static function delete( int $id ): bool {
 		if ( ! Emblem_Studio_Measurement::storage_transactional() ) {
 			global $wpdb;
-			$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT id, form_id FROM ' . Emblem_Studio_Install::table( 'leads' ) . ' WHERE id = %d', $id ) );
+			$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT id, form_id FROM %i WHERE id = %d', Emblem_Studio_Install::table( 'leads' ), $id ) );
 			$events = Emblem_Studio_Measurement::events_for_lead( $id );
 			if ( ! $lead || is_wp_error( $events ) || $events !== [] || Emblem_Studio_Measurement::policy( [ 'form_id' => (int) $lead->form_id, 'event_type' => 'privacy', 'lead_id' => $id ] ) !== 'legacy' ) { return false; }
 			return $wpdb->delete( Emblem_Studio_Install::table( 'leads' ), [ 'id' => $id ], [ '%d' ] ) === 1;
 		}
 		return Emblem_Studio_Measurement_Transaction::run( static function () use ( $id ): bool {
 			global $wpdb;
-			$lead = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Emblem_Studio_Install::table( 'leads' ) . ' WHERE id = %d FOR UPDATE', $id ) );
+			$lead = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d FOR UPDATE', Emblem_Studio_Install::table( 'leads' ), $id ) );
 			if ( ! $lead || Emblem_Studio_Measurement::erase_for_lead( $id ) === false ) { return false; }
 			return $wpdb->delete( Emblem_Studio_Install::table( 'leads' ), [ 'id' => $id ], [ '%d' ] ) === 1;
 		} ) === true;
@@ -253,7 +257,7 @@ class Emblem_Studio_Leads {
 
 	public static function delete_by_saas_id( int $saas_lead_id ): bool {
 		global $wpdb;
-		$id = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Emblem_Studio_Install::table( 'leads' ) . ' WHERE saas_lead_id = %d', $saas_lead_id ) );
+		$id = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE saas_lead_id = %d', Emblem_Studio_Install::table( 'leads' ), $saas_lead_id ) );
 		return $id ? self::delete( (int) $id ) : false;
 	}
 
@@ -263,10 +267,10 @@ class Emblem_Studio_Leads {
 
 		$lead = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $leads_table WHERE id = %d", $lead_id ) );
 		if ( ! $lead ) {
-			return [ 'ok' => false, 'message' => __( 'Lead not found.', 'emblem-studio' ) ];
+			return [ 'ok' => false, 'message' => __( 'Lead not found.', 'emblem-studio-lite' ) ];
 		}
 		if ( (int) $lead->is_bot !== 1 ) {
-			return [ 'ok' => false, 'message' => __( 'Lead is already a human.', 'emblem-studio' ) ];
+			return [ 'ok' => false, 'message' => __( 'Lead is already a human.', 'emblem-studio-lite' ) ];
 		}
 
 		$wpdb->update( $leads_table, [ 'is_bot' => 0 ], [ 'id' => $lead_id ] );
@@ -298,13 +302,13 @@ class Emblem_Studio_Leads {
 
 		$lead = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $leads_table WHERE id = %d", $lead_id ) );
 		if ( ! $lead ) {
-			return [ 'ok' => false, 'message' => __( 'Lead not found.', 'emblem-studio' ) ];
+			return [ 'ok' => false, 'message' => __( 'Lead not found.', 'emblem-studio-lite' ) ];
 		}
 		if ( (int) $lead->is_bot === 1 ) {
-			return [ 'ok' => false, 'message' => __( 'This lead is still flagged as a bot — move it to Humans first.', 'emblem-studio' ) ];
+			return [ 'ok' => false, 'message' => __( 'This lead is still flagged as a bot — move it to Humans first.', 'emblem-studio-lite' ) ];
 		}
 		if ( (int) $lead->funnelkit_pushed === 1 ) {
-			return [ 'ok' => true, 'message' => __( 'Already synced.', 'emblem-studio' ) ];
+			return [ 'ok' => true, 'message' => __( 'Already synced.', 'emblem-studio-lite' ) ];
 		}
 
 		return self::push_to_connections( $lead );
@@ -352,7 +356,7 @@ class Emblem_Studio_Leads {
 
 		$form = Emblem_Studio_Form_Repo::find( (int) $lead->form_id );
 		if ( ! $form ) {
-			return [ 'ok' => true, 'message' => __( 'Source form is gone — nothing was pushed.', 'emblem-studio' ) ];
+			return [ 'ok' => true, 'message' => __( 'Source form is gone — nothing was pushed.', 'emblem-studio-lite' ) ];
 		}
 		$extra = $lead->extra_fields ? json_decode( (string) $lead->extra_fields, true ) : [];
 		$extra = is_array( $extra ) ? $extra : [];
@@ -409,7 +413,7 @@ class Emblem_Studio_Leads {
 		}
 
 		if ( ( $push_res['mode'] ?? '' ) === 'disabled' ) {
-			return [ 'ok' => false, 'off' => true, 'message' => __( 'FunnelKit is switched off for this asset, so there is nowhere to send this lead.', 'emblem-studio' ) ];
+			return [ 'ok' => false, 'off' => true, 'message' => __( 'FunnelKit is switched off for this asset, so there is nowhere to send this lead.', 'emblem-studio-lite' ) ];
 		}
 
 		return [ 'ok' => true, 'message' => null ];
@@ -483,13 +487,13 @@ class Emblem_Studio_Leads {
 		} while ( count( $batch ) === self::CSV_BATCH );
 		$custom_keys = array_keys( $custom_keys );
 
-		fputs( $out, "\xEF\xBB\xBF" );
+		fputs( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fputs -- streaming CSV download to php://output, not a file on disk.
 		fputcsv( $out, array_merge(
 			[ 'id', 'created_at', 'form', 'form_slug', 'email', 'first_name', 'last_name', 'phone', 'tags' ],
 			array_map( [ self::class, 'humanize_custom_key' ], $custom_keys ),
 			[ 'funnelkit_pushed', 'funnelkit_contact_id', 'error', 'consent', 'consent_wording' ],
 			Emblem_Studio_Visit_Source::CSV_HEADERS
-		) );
+		), ',', '"', '\\' );
 
 		$columns = 'l.id, l.created_at, l.email, l.extra_fields, l.funnelkit_pushed, l.funnelkit_contact_id, l.error, l.source, f.name AS form_name, f.slug AS form_slug';
 		$before  = PHP_INT_MAX;
@@ -512,7 +516,7 @@ class Emblem_Studio_Leads {
 				$cs = $consent[ (int) $r['id'] ] ?? [];
 
 				$row = array_merge(
-					[ $r['id'], $r['created_at'], $r['form_name'] ?? __( 'Deleted asset', 'emblem-studio' ), $r['form_slug'], $r['email'], $first, $last, $phone, $tags ],
+					[ $r['id'], $r['created_at'], $r['form_name'] ?? __( 'Deleted asset', 'emblem-studio-lite' ), $r['form_slug'], $r['email'], $first, $last, $phone, $tags ],
 					$custom_cells,
 					[
 						$r['funnelkit_pushed'],
@@ -523,7 +527,7 @@ class Emblem_Studio_Leads {
 					],
 					Emblem_Studio_Visit_Source::csv_cells( Emblem_Studio_Visit_Source::decode( $r['source'] ?? null ) )
 				);
-				fputcsv( $out, array_map( [ self::class, 'neutralize_formula' ], $row ) );
+				fputcsv( $out, array_map( [ self::class, 'neutralize_formula' ], $row ), ',', '"', '\\' );
 				$before = (int) $r['id'];
 			}
 		} while ( count( $batch ) === self::CSV_BATCH );

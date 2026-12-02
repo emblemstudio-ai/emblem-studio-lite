@@ -36,7 +36,7 @@ class Emblem_Studio_Form_Repo {
 
 	public static function all_funnelkit_tags(): array {
 		global $wpdb;
-		$rows = (array) $wpdb->get_col( 'SELECT funnelkit_tags FROM ' . self::table() . " WHERE funnelkit_tags IS NOT NULL AND funnelkit_tags <> ''" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT funnelkit_tags FROM %i WHERE funnelkit_tags IS NOT NULL AND funnelkit_tags <> ''", self::table() ) );
 		$out  = [];
 		foreach ( $rows as $raw ) {
 			$tags = json_decode( (string) $raw, true );
@@ -61,21 +61,21 @@ class Emblem_Studio_Form_Repo {
 		$t = self::table();
 		self::reconcile_statuses();
 		if ( $filter === 'trash' ) {
-			return $wpdb->get_results( "SELECT * FROM $t WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC" );
+			return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC', $t ) );
 		}
 		if ( $filter === 'archived' ) {
-			return $wpdb->get_results( "SELECT * FROM $t WHERE trashed_at IS NULL AND archived_at IS NOT NULL ORDER BY archived_at DESC" );
+			return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE trashed_at IS NULL AND archived_at IS NOT NULL ORDER BY archived_at DESC', $t ) );
 		}
-		$where  = 'trashed_at IS NULL AND archived_at IS NULL';
-		$params = [];
 		if ( in_array( $filter, [ 'active', 'inactive', 'scheduled', 'expired' ], true ) ) {
-			$where   .= ' AND status = %s';
-			$params[] = $filter;
+			return $wpdb->get_results( $wpdb->prepare(
+				'SELECT * FROM %i WHERE trashed_at IS NULL AND archived_at IS NULL AND status = %s ORDER BY display_order DESC, id DESC',
+				$t, $filter
+			) );
 		}
-		$sql = "SELECT * FROM $t WHERE $where ORDER BY display_order DESC, id DESC";
-		return $params
-			? $wpdb->get_results( $wpdb->prepare( $sql, $params ) )
-			: $wpdb->get_results( $sql );
+		return $wpdb->get_results( $wpdb->prepare(
+			'SELECT * FROM %i WHERE trashed_at IS NULL AND archived_at IS NULL ORDER BY display_order DESC, id DESC',
+			$t
+		) );
 	}
 
 	public static function counts_by_filter(): array {
@@ -407,7 +407,7 @@ class Emblem_Studio_Form_Repo {
 			[ 'id' => $id ]
 		);
 		if ( class_exists( 'Emblem_Studio_Form_Scheduled_Revisions' ) ) {
-			Emblem_Studio_Form_Scheduled_Revisions::cancel_for_form( $id, __( 'The form was moved to the trash.', 'emblem-studio' ) );
+			Emblem_Studio_Form_Scheduled_Revisions::cancel_for_form( $id, __( 'The form was moved to the trash.', 'emblem-studio-lite' ) );
 		}
 		self::flush_caches();
 	}
@@ -438,7 +438,7 @@ class Emblem_Studio_Form_Repo {
 			[ 'id' => $id ]
 		);
 		if ( class_exists( 'Emblem_Studio_Form_Scheduled_Revisions' ) ) {
-			Emblem_Studio_Form_Scheduled_Revisions::cancel_for_form( $id, __( 'The form was archived.', 'emblem-studio' ) );
+			Emblem_Studio_Form_Scheduled_Revisions::cancel_for_form( $id, __( 'The form was archived.', 'emblem-studio-lite' ) );
 		}
 		self::flush_caches();
 	}
@@ -552,7 +552,7 @@ class Emblem_Studio_Form_Repo {
 
 		$name = isset( $data['name'] ) ? self::clean_name( $data['name'] ) : '';
 		if ( $name === '' ) {
-			$name = __( 'Imported form', 'emblem-studio' );
+			$name = __( 'Imported form', 'emblem-studio-lite' );
 		}
 		$slug_seed = isset( $data['slug'] ) && $data['slug'] !== ''
 			? (string) $data['slug']

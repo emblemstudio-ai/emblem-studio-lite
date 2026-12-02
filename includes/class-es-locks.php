@@ -117,7 +117,8 @@ class Emblem_Studio_Locks {
 		global $wpdb;
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE " . self::table() . " SET locked_by = NULL, locked_at = NULL WHERE id = %d AND locked_token = %s",
+				'UPDATE %i SET locked_by = NULL, locked_at = NULL WHERE id = %d AND locked_token = %s',
+				self::table(),
 				$form_id,
 				$token
 			)
@@ -127,7 +128,7 @@ class Emblem_Studio_Locks {
 	public static function user_label( int $user_id ): string {
 		$u = $user_id ? get_userdata( $user_id ) : null;
 		if ( ! $u ) {
-			return __( 'Another user', 'emblem-studio' );
+			return __( 'Another user', 'emblem-studio-lite' );
 		}
 		return $u->display_name ?: $u->user_login;
 	}

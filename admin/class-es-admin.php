@@ -109,7 +109,7 @@ class Emblem_Studio_Admin {
 		foreach ( $this->exclusion_metabox_post_types() as $post_type ) {
 			add_meta_box(
 				'emblem-studio-exclusions',
-				__( 'Emblem Studio', 'emblem-studio' ),
+				__( 'Emblem Studio', 'emblem-studio-lite' ),
 				[ $this, 'render_exclusion_metabox' ],
 				$post_type,
 				'side',
@@ -126,11 +126,11 @@ class Emblem_Studio_Admin {
 		wp_nonce_field( 'es_exclusion_metabox', 'es_exclusion_nonce' );
 
 		if ( empty( $forms ) ) {
-			echo '<p>' . esc_html__( 'No auto-displaying forms yet. Popup, ribbon, and slide-in forms will appear here once you create one.', 'emblem-studio' ) . '</p>';
+			echo '<p>' . esc_html__( 'No auto-displaying forms yet. Popup, ribbon, and slide-in forms will appear here once you create one.', 'emblem-studio-lite' ) . '</p>';
 			return;
 		}
 
-		echo '<p style="margin-top:0;">' . esc_html__( 'Tick a form to stop it showing on this page:', 'emblem-studio' ) . '</p>';
+		echo '<p style="margin-top:0;">' . esc_html__( 'Tick a form to stop it showing on this page:', 'emblem-studio-lite' ) . '</p>';
 		foreach ( $forms as $form ) {
 			$fid      = (int) $form->id;
 			$excluded = $this->form_excludes_post( $form, $post_id, $bucket );
@@ -138,7 +138,7 @@ class Emblem_Studio_Admin {
 				? (string) $form->name
 				: sprintf(
 					/* translators: %d: form ID */
-					__( 'Form #%d', 'emblem-studio' ),
+					__( 'Form #%d', 'emblem-studio-lite' ),
 					$fid
 				);
 			printf(
@@ -146,13 +146,13 @@ class Emblem_Studio_Admin {
 					. '<input type="hidden" name="es_exclude_original[%1$d]" value="%2$d">'
 					. '<label><input type="checkbox" name="es_exclude_forms[%1$d]" value="1"%3$s> %4$s</label>'
 				. '</p>',
-				$fid,
+				(int) $fid,
 				$excluded ? 1 : 0,
 				checked( $excluded, true, false ),
 				esc_html( $label )
 			);
 		}
-		echo '<p class="description">' . esc_html__( 'A ticked form is hidden here. This is the same exclusion list shown under the form\'s Display Rules.', 'emblem-studio' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'A ticked form is hidden here. This is the same exclusion list shown under the form\'s Display Rules.', 'emblem-studio-lite' ) . '</p>';
 	}
 
 	public function save_exclusion_metabox( int $post_id, WP_Post $post ): void {
@@ -193,7 +193,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_duplicate(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_duplicate_form_' . $id );
@@ -225,7 +225,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_delete_lead(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_delete_lead_' . $id );
@@ -239,7 +239,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_move_lead_to_humans(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_move_lead_to_humans_' . $id );
@@ -253,7 +253,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_retry_lead(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_retry_lead_' . $id );
@@ -271,7 +271,7 @@ class Emblem_Studio_Admin {
 	}
 
 	public function menu_icon_css(): void {
-		$png = (string) file_get_contents( EMBLEM_STUDIO_PATH . 'assets/images/wp-admin-menu-icon-40x40@2x.png' );
+		$png = (string) file_get_contents( EMBLEM_STUDIO_PATH . 'assets/images/wp-admin-menu-icon-40x40-2x.png' );
 		$icon_uri = 'data:image/png;base64,' . base64_encode( $png );
 
 		$sel    = '#adminmenu #toplevel_page_emblem-studio';
@@ -283,17 +283,17 @@ class Emblem_Studio_Admin {
 		$selector = implode( ',', $rules );
 
 		$decl = 'opacity:1 !important;'
-			. "background-image:url('{$icon_uri}') !important;"
+			. "background-image:url({$icon_uri}) !important;"
 			. 'background-repeat:no-repeat !important;'
 			. 'background-position:center !important;'
 			. 'background-size:20px auto !important;'
 			. 'filter:drop-shadow(0 1px 2px rgba(0,0,0,.45)) !important;';
 
-		$font_decl = "font-family:'Titillium Web','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif !important;";
+		$font_decl = 'font-family:Titillium Web,Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif !important;';
 
 		echo '<style id="es-menu-icon-css">'
-			. esc_html( $selector ) . '{' . $decl . '}'
-			. esc_html( "{$sel} .wp-menu-name" ) . '{' . $font_decl . '}'
+			. esc_html( $selector ) . '{' . esc_html( $decl ) . '}'
+			. esc_html( "{$sel} .wp-menu-name" ) . '{' . esc_html( $font_decl ) . '}'
 			. '</style>';
 	}
 
@@ -303,7 +303,7 @@ class Emblem_Studio_Admin {
 
 		$title = $connector
 			? Emblem_Studio_SaaS_Connector::edition_label()
-			: __( 'Emblem Studio', 'emblem-studio' );
+			: __( 'Emblem Studio', 'emblem-studio-lite' );
 
 		add_menu_page(
 			$title,
@@ -316,29 +316,29 @@ class Emblem_Studio_Admin {
 		);
 		add_submenu_page(
 			'emblem-studio',
-			__( 'Forms & Assets', 'emblem-studio' ),
-			__( 'Forms & Assets', 'emblem-studio' ),
+			__( 'Forms & Assets', 'emblem-studio-lite' ),
+			__( 'Forms & Assets', 'emblem-studio-lite' ),
 			'manage_options',
 			'emblem-studio',
 			[ $this, 'route' ]
 		);
 		add_submenu_page(
 			'emblem-studio',
-			__( 'Add Form', 'emblem-studio' ),
-			__( 'Add New', 'emblem-studio' ),
+			__( 'Add Form', 'emblem-studio-lite' ),
+			__( 'Add New', 'emblem-studio-lite' ),
 			'manage_options',
 			'emblem-studio-new',
 			[ $this, 'route_new' ]
 		);
 		if ( $connected ) {
-			add_submenu_page( 'emblem-studio', __( 'Surveys', 'emblem-studio' ), __( 'Surveys', 'emblem-studio' ), 'manage_options', 'emblem-studio-surveys', [ $this, 'route_surveys' ] );
-			add_submenu_page( 'emblem-studio', __( 'Sales notifications', 'emblem-studio' ), __( 'Sales notifications', 'emblem-studio' ), 'manage_options', 'emblem-studio-sales-notifications', [ $this, 'route_sales_notifications' ] );
+			add_submenu_page( 'emblem-studio', __( 'Surveys', 'emblem-studio-lite' ), __( 'Surveys', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-surveys', [ $this, 'route_surveys' ] );
+			add_submenu_page( 'emblem-studio', __( 'Sales notifications', 'emblem-studio-lite' ), __( 'Sales notifications', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-sales-notifications', [ $this, 'route_sales_notifications' ] );
 		}
 		if ( $connected ) {
 			add_submenu_page(
 				'emblem-studio',
-				__( 'Schedule', 'emblem-studio' ),
-				__( 'Schedule', 'emblem-studio' ),
+				__( 'Schedule', 'emblem-studio-lite' ),
+				__( 'Schedule', 'emblem-studio-lite' ),
 				'manage_options',
 				'emblem-studio-schedule',
 				[ $this, 'route_schedule' ]
@@ -347,8 +347,8 @@ class Emblem_Studio_Admin {
 		if ( Emblem_Studio_Caps::has( 'design_system' ) || $connected ) {
 			add_submenu_page(
 				'emblem-studio',
-				__( 'Design System', 'emblem-studio' ),
-				__( 'Design System', 'emblem-studio' ),
+				__( 'Design System', 'emblem-studio-lite' ),
+				__( 'Design System', 'emblem-studio-lite' ),
 				'manage_options',
 				'emblem-studio-design-system',
 				[ $this, 'route_design_system' ]
@@ -357,8 +357,8 @@ class Emblem_Studio_Admin {
 		if ( Emblem_Studio_Caps::has( 'ab' ) || $connected ) {
 			add_submenu_page(
 				'emblem-studio',
-				__( 'A/B Tests', 'emblem-studio' ),
-				__( 'A/B Tests', 'emblem-studio' ),
+				__( 'A/B Tests', 'emblem-studio-lite' ),
+				__( 'A/B Tests', 'emblem-studio-lite' ),
 				'manage_options',
 				'emblem-studio-tests',
 				[ $this, 'route_tests' ]
@@ -366,19 +366,19 @@ class Emblem_Studio_Admin {
 		}
 		add_submenu_page(
 			'emblem-studio',
-			__( 'Leads', 'emblem-studio' ),
-			__( 'Leads', 'emblem-studio' ),
+			__( 'Leads', 'emblem-studio-lite' ),
+			__( 'Leads', 'emblem-studio-lite' ),
 			'manage_options',
 			'emblem-studio-leads',
 			[ $this, 'route_leads' ]
 		);
 		if ( $connected ) {
-			add_submenu_page( 'emblem-studio', __( 'Survey results', 'emblem-studio' ), __( 'Survey results', 'emblem-studio' ), 'manage_options', 'emblem-studio-survey-results', [ $this, 'route_survey_results' ] );
+			add_submenu_page( 'emblem-studio', __( 'Survey results', 'emblem-studio-lite' ), __( 'Survey results', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-survey-results', [ $this, 'route_survey_results' ] );
 		}
 		add_submenu_page(
 			'emblem-studio',
-			__( 'Reports', 'emblem-studio' ),
-			__( 'Reports', 'emblem-studio' ),
+			__( 'Reports', 'emblem-studio-lite' ),
+			__( 'Reports', 'emblem-studio-lite' ),
 			'manage_options',
 			'emblem-studio-reports',
 			[ $this, 'route_reports' ]
@@ -386,8 +386,8 @@ class Emblem_Studio_Admin {
 		if ( $connected ) {
 			add_submenu_page(
 				'emblem-studio',
-				__( 'Integrations', 'emblem-studio' ),
-				__( 'Integrations', 'emblem-studio' ),
+				__( 'Integrations', 'emblem-studio-lite' ),
+				__( 'Integrations', 'emblem-studio-lite' ),
 				'manage_options',
 				'emblem-studio-integrations',
 				[ $this, 'route_integrations' ]
@@ -396,26 +396,26 @@ class Emblem_Studio_Admin {
 		if ( $connected ) {
 			add_submenu_page(
 				'emblem-studio',
-				__( 'Support', 'emblem-studio' ),
-				__( 'Support', 'emblem-studio' ),
+				__( 'Support', 'emblem-studio-lite' ),
+				__( 'Support', 'emblem-studio-lite' ),
 				'manage_options',
 				'emblem-studio-tickets',
 				[ $this, 'route_tickets' ]
 			);
-			add_submenu_page( 'emblem-studio', __( 'Team', 'emblem-studio' ), __( 'Team', 'emblem-studio' ), 'manage_options', 'emblem-studio-team', [ $this, 'route_team' ] );
+			add_submenu_page( 'emblem-studio', __( 'Team', 'emblem-studio-lite' ), __( 'Team', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-team', [ $this, 'route_team' ] );
 		}
 		add_submenu_page(
 			'emblem-studio',
-			__( 'Settings', 'emblem-studio' ),
-			__( 'Settings', 'emblem-studio' ),
+			__( 'Settings', 'emblem-studio-lite' ),
+			__( 'Settings', 'emblem-studio-lite' ),
 			'manage_options',
 			'emblem-studio-settings',
 			[ $this, 'route_settings' ]
 		);
 		add_submenu_page(
 			'emblem-studio',
-			__( 'Privacy & Cookies', 'emblem-studio' ),
-			__( 'Privacy & Cookies', 'emblem-studio' ),
+			__( 'Privacy & Cookies', 'emblem-studio-lite' ),
+			__( 'Privacy & Cookies', 'emblem-studio-lite' ),
 			'manage_options',
 			'emblem-studio-privacy',
 			[ $this, 'route_privacy' ]
@@ -423,8 +423,8 @@ class Emblem_Studio_Admin {
 		if ( $connector ) {
 			add_submenu_page(
 				'emblem-studio',
-				$connected ? __( 'Account', 'emblem-studio' ) : __( 'Connect', 'emblem-studio' ),
-				$connected ? __( 'Account', 'emblem-studio' ) : __( 'Connect', 'emblem-studio' ),
+				$connected ? __( 'Account', 'emblem-studio-lite' ) : __( 'Connect', 'emblem-studio-lite' ),
+				$connected ? __( 'Account', 'emblem-studio-lite' ) : __( 'Connect', 'emblem-studio-lite' ),
 				'manage_options',
 				'emblem-studio-account',
 				[ $this, 'route_account' ]
@@ -489,12 +489,12 @@ class Emblem_Studio_Admin {
 
 	public function handle_install_form(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$bundle = isset( $_GET['bundle'] ) ? sanitize_key( wp_unslash( (string) $_GET['bundle'] ) ) : '';
 		$form   = isset( $_GET['form'] )   ? sanitize_key( wp_unslash( (string) $_GET['form'] ) )   : '';
 		if ( $bundle === '' || $form === '' ) {
-			wp_die( esc_html__( 'Missing bundle or form slug.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing bundle or form slug.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_install_form_' . $bundle . '_' . $form );
 
@@ -599,11 +599,11 @@ class Emblem_Studio_Admin {
 
 	public function handle_install_bundle(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$slug = isset( $_GET['bundle'] ) ? sanitize_key( wp_unslash( (string) $_GET['bundle'] ) ) : '';
 		if ( $slug === '' ) {
-			wp_die( esc_html__( 'Missing bundle.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing bundle.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_install_bundle_' . $slug );
 
@@ -645,13 +645,13 @@ class Emblem_Studio_Admin {
 		}
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e( 'Schedule', 'emblem-studio' ); ?></h1>
+			<h1><?php esc_html_e( 'Schedule', 'emblem-studio-lite' ); ?></h1>
 			<p>
-				<?php esc_html_e( 'Connect this site to Emblem Studio to see every scheduled asset and queued change on one calendar.', 'emblem-studio' ); ?>
+				<?php esc_html_e( 'Connect this site to Emblem Studio to see every scheduled asset and queued change on one calendar.', 'emblem-studio-lite' ); ?>
 			</p>
 			<p>
 				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=emblem-studio-account' ) ); ?>">
-					<?php esc_html_e( 'Connect', 'emblem-studio' ); ?>
+					<?php esc_html_e( 'Connect', 'emblem-studio-lite' ); ?>
 				</a>
 			</p>
 		</div>
@@ -667,13 +667,13 @@ class Emblem_Studio_Admin {
 		}
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e( 'Support', 'emblem-studio' ); ?></h1>
+			<h1><?php esc_html_e( 'Support', 'emblem-studio-lite' ); ?></h1>
 			<p>
-				<?php esc_html_e( 'Connect this site to Emblem Studio to report a problem or request a feature.', 'emblem-studio' ); ?>
+				<?php esc_html_e( 'Connect this site to Emblem Studio to report a problem or request a feature.', 'emblem-studio-lite' ); ?>
 			</p>
 			<p>
 				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=emblem-studio-account' ) ); ?>">
-					<?php esc_html_e( 'Connect', 'emblem-studio' ); ?>
+					<?php esc_html_e( 'Connect', 'emblem-studio-lite' ); ?>
 				</a>
 			</p>
 		</div>
@@ -699,7 +699,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_save_design_system(): void {
 		if ( ! Emblem_Studio_Caps::has( 'design_system' ) || ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_save_design_system' );
 		$css = isset( $_POST['design_system_css'] ) ? (string) wp_unslash( $_POST['design_system_css'] ) : '';
@@ -712,7 +712,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_export_leads(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_export_leads' );
 		$filters = Emblem_Studio_Leads::parse_filters( $_GET );
@@ -721,7 +721,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_reset_stats(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id = isset( $_GET['form_id'] ) && (int) $_GET['form_id'] > 0 ? (int) $_GET['form_id'] : 0;
 		$shell   = isset( $_GET['shell'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['shell'] ) ) : '';
@@ -744,17 +744,17 @@ class Emblem_Studio_Admin {
 
 	public function handle_export_form(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		if ( ! $id ) {
-			wp_die( esc_html__( 'Missing form id.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing form id.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_export_form_' . $id );
 
 		$form = Emblem_Studio_Form_Repo::find( $id );
 		if ( ! $form ) {
-			wp_die( esc_html__( 'Form not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Form not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		$payload = [
@@ -775,7 +775,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_export_all(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_export_all' );
 
@@ -817,7 +817,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_import_forms(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_import_forms' );
 
@@ -863,19 +863,19 @@ class Emblem_Studio_Admin {
 
 	public function handle_export_revision(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id     = isset( $_GET['form_id'] )     ? (int) $_GET['form_id']     : 0;
 		$revision_id = isset( $_GET['revision_id'] ) ? (int) $_GET['revision_id'] : 0;
 		if ( ! $form_id || ! $revision_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_export_revision_' . $form_id . '_' . $revision_id );
 
 		$form = Emblem_Studio_Form_Repo::find( $form_id );
 		$rev  = Emblem_Studio_Form_Revisions::find( $revision_id );
 		if ( ! $form || ! $rev || (int) $rev->form_id !== $form_id ) {
-			wp_die( esc_html__( 'Revision not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Revision not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		$timestamp = mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $rev->created_at );
@@ -903,19 +903,19 @@ class Emblem_Studio_Admin {
 
 	public function handle_restore_revision_as_new(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id     = isset( $_GET['form_id'] )     ? (int) $_GET['form_id']     : 0;
 		$revision_id = isset( $_GET['revision_id'] ) ? (int) $_GET['revision_id'] : 0;
 		if ( ! $form_id || ! $revision_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_restore_revision_as_new_' . $form_id . '_' . $revision_id );
 
 		$form = Emblem_Studio_Form_Repo::find( $form_id );
 		$rev  = Emblem_Studio_Form_Revisions::find( $revision_id );
 		if ( ! $form || ! $rev || (int) $rev->form_id !== $form_id ) {
-			wp_die( esc_html__( 'Revision not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Revision not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		$timestamp = mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $rev->created_at );
@@ -927,7 +927,7 @@ class Emblem_Studio_Admin {
 
 		$new_id = Emblem_Studio_Form_Repo::from_import_array( $payload );
 		if ( ! $new_id ) {
-			wp_die( esc_html__( 'Could not create the new form.', 'emblem-studio' ), '', [ 'response' => 500 ] );
+			wp_die( esc_html__( 'Could not create the new form.', 'emblem-studio-lite' ), '', [ 'response' => 500 ] );
 		}
 
 		wp_safe_redirect( admin_url( 'admin.php?page=emblem-studio&action=edit&id=' . $new_id . '&restored_as_new=1' ) );
@@ -936,18 +936,18 @@ class Emblem_Studio_Admin {
 
 	public function handle_restore_revision_as_variant(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id     = isset( $_GET['form_id'] )     ? (int) $_GET['form_id']     : 0;
 		$revision_id = isset( $_GET['revision_id'] ) ? (int) $_GET['revision_id'] : 0;
 		if ( ! $form_id || ! $revision_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_restore_revision_as_variant_' . $form_id . '_' . $revision_id );
 
 		$rev = Emblem_Studio_Form_Revisions::find( $revision_id );
 		if ( ! $rev || (int) $rev->form_id !== $form_id ) {
-			wp_die( esc_html__( 'Revision not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Revision not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 		$new_test_id = Emblem_Studio_AB::start_test( $form_id, [
 			'B' => [
@@ -963,18 +963,18 @@ class Emblem_Studio_Admin {
 
 	public function handle_restore_revision(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$revision_id = isset( $_GET['revision_id'] ) ? (int) $_GET['revision_id'] : 0;
 		$form_id     = isset( $_GET['form_id'] )     ? (int) $_GET['form_id'] : 0;
 		if ( ! $revision_id || ! $form_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_restore_revision_' . $form_id . '_' . $revision_id );
 
 		$rev = Emblem_Studio_Form_Revisions::find( $revision_id );
 		if ( ! $rev || (int) $rev->form_id !== $form_id ) {
-			wp_die( esc_html__( 'Revision not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Revision not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		$timestamp = mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $rev->created_at );
@@ -982,7 +982,8 @@ class Emblem_Studio_Admin {
 			[
 				'html'          => (string) $rev->html,
 				'css'           => (string) $rev->css,
-				'revision_note' => sprintf( __( 'Saved before restoring from %s', 'emblem-studio' ), $timestamp ),
+				/* translators: %s: date and time of the revision being restored */
+				'revision_note' => sprintf( __( 'Saved before restoring from %s', 'emblem-studio-lite' ), $timestamp ),
 			],
 			$form_id
 		);
@@ -993,17 +994,17 @@ class Emblem_Studio_Admin {
 
 	public function handle_schedule_change(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
 		if ( ! $form_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_schedule_change_' . $form_id );
 
 		$form = Emblem_Studio_Form_Repo::find( $form_id );
 		if ( ! $form ) {
-			wp_die( esc_html__( 'Form not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Form not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		if ( class_exists( 'Emblem_Studio_AB' ) && Emblem_Studio_AB::running_test_for_form( $form_id ) ) {
@@ -1017,11 +1018,11 @@ class Emblem_Studio_Admin {
 		if ( $revision_id ) {
 			$rev = Emblem_Studio_Form_Revisions::find( $revision_id );
 			if ( ! $rev || (int) $rev->form_id !== $form_id ) {
-				wp_die( esc_html__( 'Revision not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+				wp_die( esc_html__( 'Revision not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 			}
 			$html = (string) $rev->html;
 			$css  = (string) $rev->css;
-			$name = '' !== $name ? $name : __( 'From a saved version', 'emblem-studio' );
+			$name = '' !== $name ? $name : __( 'From a saved version', 'emblem-studio-lite' );
 		} else {
 			$html = (string) $form->html;
 			$css  = (string) $form->css;
@@ -1033,38 +1034,38 @@ class Emblem_Studio_Admin {
 
 	public function handle_cancel_scheduled_change(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id   = isset( $_GET['form_id'] ) ? (int) $_GET['form_id'] : 0;
 		$change_id = isset( $_GET['change_id'] ) ? (int) $_GET['change_id'] : 0;
 		if ( ! $form_id || ! $change_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_cancel_scheduled_change_' . $form_id . '_' . $change_id );
 
 		$row = Emblem_Studio_Form_Scheduled_Revisions::find( $change_id );
 		if ( ! $row || (int) $row->form_id !== $form_id ) {
-			wp_die( esc_html__( 'Scheduled change not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Scheduled change not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
-		Emblem_Studio_Form_Scheduled_Revisions::cancel( $change_id, __( 'Cancelled from the admin screen.', 'emblem-studio' ) );
+		Emblem_Studio_Form_Scheduled_Revisions::cancel( $change_id, __( 'Cancelled from the admin screen.', 'emblem-studio-lite' ) );
 		$this->back_to_scheduled( $form_id, 'cancelled' );
 	}
 
 	public function handle_apply_scheduled_change(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id   = isset( $_GET['form_id'] ) ? (int) $_GET['form_id'] : 0;
 		$change_id = isset( $_GET['change_id'] ) ? (int) $_GET['change_id'] : 0;
 		if ( ! $form_id || ! $change_id ) {
-			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing parameters.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		check_admin_referer( 'es_apply_scheduled_change_' . $form_id . '_' . $change_id );
 
 		$row = Emblem_Studio_Form_Scheduled_Revisions::find( $change_id );
 		if ( ! $row || (int) $row->form_id !== $form_id ) {
-			wp_die( esc_html__( 'Scheduled change not found.', 'emblem-studio' ), '', [ 'response' => 404 ] );
+			wp_die( esc_html__( 'Scheduled change not found.', 'emblem-studio-lite' ), '', [ 'response' => 404 ] );
 		}
 
 		$status = Emblem_Studio_Form_Scheduled_Revisions::apply( $change_id );
@@ -1095,7 +1096,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_save_settings(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_save_settings' );
 		update_option( Emblem_Studio_FunnelKit::OPT_API_KEY,    sanitize_text_field( wp_unslash( $_POST['fk_api_key'] ?? '' ) ) );
@@ -1134,6 +1135,9 @@ class Emblem_Studio_Admin {
 	];
 
 	public function maybe_suppress_admin_notices(): void {
+		if ( ! self::suppresses_notices() ) {
+			return;
+		}
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( ! $screen ) {
 			return;
@@ -1154,6 +1158,10 @@ class Emblem_Studio_Admin {
 				}
 			}
 		}
+	}
+
+	public static function suppresses_notices(): bool {
+		return ! ( class_exists( 'Emblem_Studio_Caps' ) && Emblem_Studio_Caps::is_lite() );
 	}
 
 	public static function keeps_notice( $fn ): bool {
@@ -1197,19 +1205,19 @@ class Emblem_Studio_Admin {
 				'presetNonce'   => wp_create_nonce( 'es_preset_ajax' ),
 				'checkNonce'    => wp_create_nonce( 'es_check_asset' ),
 				'checkLabels'   => [
-					'error'   => __( 'Will break', 'emblem-studio' ),
-					'warning' => __( 'Worth fixing', 'emblem-studio' ),
-					'title'   => __( 'Checks', 'emblem-studio' ),
+					'error'   => __( 'Will break', 'emblem-studio-lite' ),
+					'warning' => __( 'Worth fixing', 'emblem-studio-lite' ),
+					'title'   => __( 'Checks', 'emblem-studio-lite' ),
 				],
 				'presetPostTypes'   => $preset_post_types,
 				'presetSpecials'    => class_exists( 'Emblem_Studio_Display_Rules' ) ? array_map(
 					static function ( $key ) {
 						$labels = [
-							'front_page' => __( 'Front page', 'emblem-studio' ),
-							'blog'       => __( 'Blog index', 'emblem-studio' ),
-							'404'        => __( '404 page', 'emblem-studio' ),
-							'search'     => __( 'Search results', 'emblem-studio' ),
-							'archive'    => __( 'Archives', 'emblem-studio' ),
+							'front_page' => __( 'Front page', 'emblem-studio-lite' ),
+							'blog'       => __( 'Blog index', 'emblem-studio-lite' ),
+							'404'        => __( '404 page', 'emblem-studio-lite' ),
+							'search'     => __( 'Search results', 'emblem-studio-lite' ),
+							'archive'    => __( 'Archives', 'emblem-studio-lite' ),
 						];
 						return [ 'key' => $key, 'label' => $labels[ $key ] ];
 					},
@@ -1353,7 +1361,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_save(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_save_form' );
 
@@ -1373,10 +1381,10 @@ class Emblem_Studio_Admin {
 			wp_die(
 				esc_html( sprintf(
 					/* translators: %s: the other editor's name */
-					__( '%s took over editing this asset, so your changes were not saved. Copy anything you need, then reload.', 'emblem-studio' ),
+					__( '%s took over editing this asset, so your changes were not saved. Copy anything you need, then reload.', 'emblem-studio-lite' ),
 					$who
 				) ),
-				esc_html__( 'Not saved — someone else is editing', 'emblem-studio' ),
+				esc_html__( 'Not saved — someone else is editing', 'emblem-studio-lite' ),
 				[ 'response' => 409, 'back_link' => true ]
 			);
 		}
@@ -1747,7 +1755,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_trash(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_trash_form_' . $id );
@@ -1760,12 +1768,12 @@ class Emblem_Studio_Admin {
 
 	public function handle_end_test(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$form_id = isset( $_GET['form_id'] ) ? (int) $_GET['form_id'] : 0;
 		check_admin_referer( 'es_end_test_' . $form_id );
 		if ( $form_id <= 0 ) {
-			wp_die( esc_html__( 'Missing form_id.', 'emblem-studio' ), '', [ 'response' => 400 ] );
+			wp_die( esc_html__( 'Missing form_id.', 'emblem-studio-lite' ), '', [ 'response' => 400 ] );
 		}
 		$winner_raw  = isset( $_GET['winner'] ) ? sanitize_key( (string) wp_unslash( $_GET['winner'] ) ) : '';
 		$winner_slot = Emblem_Studio_AB::normalize_slot( $winner_raw );
@@ -1785,7 +1793,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_restore_variant(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$variant_id = isset( $_GET['variant_id'] ) ? (int) $_GET['variant_id'] : 0;
 		$form_id    = isset( $_GET['form_id'] )    ? (int) $_GET['form_id'] : 0;
@@ -1799,7 +1807,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_delete_variant(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$variant_id = isset( $_GET['variant_id'] ) ? (int) $_GET['variant_id'] : 0;
 		$form_id    = isset( $_GET['form_id'] )    ? (int) $_GET['form_id'] : 0;
@@ -1815,7 +1823,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_restore(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_restore_form_' . $id );
@@ -1832,7 +1840,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_delete(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_delete_form_' . $id );
@@ -1843,7 +1851,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_archive(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_archive_form_' . $id );
@@ -1856,7 +1864,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_unarchive(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		check_admin_referer( 'es_unarchive_form_' . $id );
@@ -1869,7 +1877,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_bulk(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_bulk_forms' );
 

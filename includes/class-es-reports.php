@@ -33,9 +33,9 @@ class Emblem_Studio_Reports {
 				SUM(CASE WHEN event_type = 'bot_filtered'     THEN 1 ELSE 0 END) AS bot_filtered,
 				SUM(CASE WHEN event_type = 'honeypot_blocked' THEN 1 ELSE 0 END) AS honeypot_blocked,
 				SUM(CASE WHEN event_type = 'click' AND click_target IN ('__close__','__backdrop__') THEN 1 ELSE 0 END) AS dismissals
-			FROM $events
+			FROM %i
 			$where",
-			$params
+			array_merge( [ $events ], $params )
 		) );
 
 		$pv  = (int) ( $row->page_views ?? 0 );
@@ -71,9 +71,7 @@ class Emblem_Studio_Reports {
 		$from_full = self::pad_dt( $from, 'start' );
 		$to_full   = self::pad_dt( $to, 'end' );
 
-		$bucket = $granularity === 'hour'
-			? "DATE_FORMAT(created_at, '%%Y-%%m-%%dT%%H:00')"
-			: "DATE(created_at)";
+		$bucket = $granularity === 'hour' ? '%Y-%m-%dT%H:00' : '%Y-%m-%d';
 
 		$where  = '';
 		$params = [];
@@ -86,15 +84,15 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
-		array_unshift( $params, $from_full, $to_full );
+		array_unshift( $params, $bucket, $events, $from_full, $to_full );
 
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			"SELECT $bucket AS d,
+			"SELECT DATE_FORMAT(created_at, %s) AS d,
 				SUM(CASE WHEN event_type = 'page_view'    THEN 1 ELSE 0 END) AS page_views,
 				SUM(CASE WHEN event_type = 'trigger_view' THEN 1 ELSE 0 END) AS trigger_views,
 				SUM(CASE WHEN event_type = 'view'         THEN 1 ELSE 0 END) AS views,
 				SUM(CASE WHEN event_type = 'conversion'   THEN 1 ELSE 0 END) AS conversions
-			FROM $events
+			FROM %i
 			WHERE created_at >= %s AND created_at <= %s $where
 			GROUP BY d ORDER BY d ASC",
 			$params
@@ -191,8 +189,8 @@ class Emblem_Studio_Reports {
 				COUNT(DISTINCT CASE WHEN event_type = 'dropoff' AND visitor IS NOT NULL AND visitor <> '' THEN visitor END) AS unique_droppers,
 				SUM(CASE WHEN event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> '' THEN 1 ELSE 0 END) AS labelled_conversions,
 				SUM(CASE WHEN event_type = 'view' AND (visitor IS NULL OR visitor = '') THEN 1 ELSE 0 END) AS unknown_views
-			FROM $events $where",
-			$params
+			FROM %i $where",
+			array_merge( [ $events ], $params )
 		) );
 		if ( $until !== null ) {
 			$row = self::all_time_with_summary( (object) ( $row ?: [] ), $form_id, $shell, $variant, $until, $where, $params );
@@ -606,8 +604,8 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
-		$sql  = "SELECT click_target AS label, COUNT(*) AS n FROM $events $where GROUP BY click_target";
-		$rows = $params ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql );
+		array_unshift( $params, $events );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT click_target AS label, COUNT(*) AS n FROM %i $where GROUP BY click_target", $params ) );
 
 		$total        = 0;
 		$unattributed = 0;
@@ -683,13 +681,16 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
-		$bucket = self::device_bucket_sql();
+		$select_sql = self::device_bucket_sql();
 
-		$sql = "SELECT $bucket AS device,
+		array_unshift( $params, $events );
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT $select_sql AS device,
 				SUM(CASE WHEN event_type = 'view'       THEN 1 ELSE 0 END) AS views,
 				SUM(CASE WHEN event_type = 'conversion' THEN 1 ELSE 0 END) AS conversions
-			FROM $events $where GROUP BY device ORDER BY views DESC";
-		$rows = $params ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql );
+			FROM %i $where GROUP BY device ORDER BY views DESC",
+			$params
+		) );
 
 		$out = [];
 		foreach ( (array) $rows as $r ) {
@@ -725,11 +726,14 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
-		$sql = "SELECT COALESCE(source, 'unknown') AS src,
+		array_unshift( $params, $events );
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT COALESCE(source, 'unknown') AS src,
 				SUM(CASE WHEN event_type = 'view'       THEN 1 ELSE 0 END) AS views,
 				SUM(CASE WHEN event_type = 'conversion' THEN 1 ELSE 0 END) AS conversions
-			FROM $events $where GROUP BY src";
-		$rows = $params ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			FROM %i $where GROUP BY src",
+			$params
+		) );
 
 		$out = [];
 		foreach ( (array) $rows as $r ) {
@@ -773,13 +777,15 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
-		$sql = "SELECT post_id,
+		$params[] = $limit;
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT post_id,
 				SUM(CASE WHEN event_type = 'page_view'  THEN 1 ELSE 0 END) AS page_views,
 				SUM(CASE WHEN event_type = 'view'       THEN 1 ELSE 0 END) AS views,
 				SUM(CASE WHEN event_type = 'conversion' THEN 1 ELSE 0 END) AS conversions
-			FROM $events $where GROUP BY post_id ORDER BY views DESC LIMIT %d";
-		$params[] = $limit;
-		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ) );
+			FROM $events $where GROUP BY post_id ORDER BY views DESC LIMIT %d",
+			$params
+		) );
 
 		$out = [];
 		foreach ( (array) $rows as $r ) {
@@ -788,7 +794,7 @@ class Emblem_Studio_Reports {
 				$title = get_the_title( $pid );
 				$label = $title !== '' ? $title : ( '#' . $pid );
 			} else {
-				$label = __( 'Site-wide / other', 'emblem-studio' );
+				$label = __( 'Site-wide / other', 'emblem-studio-lite' );
 			}
 			$v = (int) $r->views;
 			$c = (int) $r->conversions;
@@ -820,33 +826,42 @@ class Emblem_Studio_Reports {
 		if ( $from_sql ) { $range .= ' AND created_at >= %s'; $rp[] = $from_sql; }
 		if ( $to_sql )   { $range .= ' AND created_at <= %s'; $rp[] = $to_sql; }
 
-		$sql = "SELECT
+		$where_sql = $scope;
+		$where     = $scope . $range;
+		array_unshift( $rp, $events );
+
+		$row = $wpdb->get_row( $wpdb->prepare(
+			"SELECT
 				COUNT(DISTINCT CASE WHEN visitor IS NOT NULL AND visitor <> '' THEN visitor END) AS uniques,
 				SUM(CASE WHEN visitor IS NULL OR visitor = '' THEN 1 ELSE 0 END) AS unknown_views
-			FROM $events WHERE event_type = 'view'$scope$range";
-		$row = $rp ? $wpdb->get_row( $wpdb->prepare( $sql, $rp ) ) : $wpdb->get_row( $sql );
+			FROM %i WHERE event_type = 'view'$where",
+			$rp
+		) );
 		$uniques = (int) ( $row->uniques ?? 0 );
 		$unknown = (int) ( $row->unknown_views ?? 0 );
 
 		$new = 0;
 		if ( $from_sql && $to_sql ) {
-			$nsql = "SELECT COUNT(*) FROM (
+			$np  = array_merge( $sp, [ $from_sql, $to_sql ] );
+			$new = (int) $wpdb->get_var( $wpdb->prepare(
+				"SELECT COUNT(*) FROM (
 					SELECT visitor, MIN(created_at) AS first_seen
 					FROM $events
-					WHERE event_type = 'view' AND visitor IS NOT NULL AND visitor <> ''$scope
+					WHERE event_type = 'view' AND visitor IS NOT NULL AND visitor <> ''$where_sql
 					GROUP BY visitor
-				) t WHERE t.first_seen >= %s AND t.first_seen <= %s";
-			$np  = array_merge( $sp, [ $from_sql, $to_sql ] );
-			$new = (int) $wpdb->get_var( $wpdb->prepare( $nsql, $np ) );
+				) t WHERE t.first_seen >= %s AND t.first_seen <= %s",
+				$np
+			) );
 		}
 		$returning = max( 0, $uniques - $new );
 
-		$csql = "SELECT COUNT(DISTINCT visitor) FROM $events
-			WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$scope$range";
-		$unique_conv = (int) ( $rp ? $wpdb->get_var( $wpdb->prepare( $csql, $rp ) ) : $wpdb->get_var( $csql ) );
+		$unique_conv = (int) $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(DISTINCT visitor) FROM %i
+			WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$where",
+			$rp
+		) );
 
-		$tsql = "SELECT COUNT(*) FROM $events WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$scope$range";
-		$total_conv = (int) ( $rp ? $wpdb->get_var( $wpdb->prepare( $tsql, $rp ) ) : $wpdb->get_var( $tsql ) );
+		$total_conv = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$where", $rp ) );
 
 		return [
 			'unique_visitors'    => $uniques,
@@ -866,7 +881,7 @@ class Emblem_Studio_Reports {
 		return sprintf(
 			'<span class="es-rate-num%s" data-es-tip="%s">&times;%s</span>',
 			$per_person > 1 ? '' : ' dim',
-			esc_attr__( 'Sign-ups per person who signed up. 1.00 means nobody submitted twice; 1.05 means five people in a hundred came back and signed up again.', 'emblem-studio' ),
+			esc_attr__( 'Sign-ups per person who signed up. 1.00 means nobody submitted twice; 1.05 means five people in a hundred came back and signed up again.', 'emblem-studio-lite' ),
 			esc_html( number_format_i18n( $per_person, 2 ) )
 		);
 	}
