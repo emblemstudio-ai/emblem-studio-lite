@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Emblem Studio Lite
  * Description:       On-site forms, popups and ribbons that convert — hand-authored HTML/CSS, with FunnelKit Automations integration.
- * Version:           1.4.18-beta
+ * Version:           1.4.19-beta
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Plugin URI:        https://emblemstudio.ai/
@@ -29,7 +29,7 @@ if ( defined( 'EMBLEM_STUDIO_VERSION' ) ) {
 	return;
 }
 
-define( 'EMBLEM_STUDIO_VERSION', '1.4.18-beta' );
+define( 'EMBLEM_STUDIO_VERSION', '1.4.19-beta' );
 define( 'EMBLEM_STUDIO_DB_VERSION', '52' );
 define( 'EMBLEM_STUDIO_FILE', __FILE__ );
 define( 'EMBLEM_STUDIO_PATH', plugin_dir_path( __FILE__ ) );

@@ -606,6 +606,7 @@ final class Emblem_Studio_SaaS_Connector
         $decouple    = self::decouple_form_html();
         ?>
         <div class="wrap">
+            <hr class="wp-header-end" style="display:none;">
             <div style="max-width:560px;margin:8vh auto;text-align:center;background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:40px 32px;">
                 <div style="font-size:40px;line-height:1;margin-bottom:12px;">🔌</div>
                 <h1 style="font-size:22px;margin:0 0 8px;"><?php esc_html_e('The dashboard is paused', 'emblem-studio-lite'); ?></h1>
@@ -673,6 +674,7 @@ final class Emblem_Studio_SaaS_Connector
         $popup = $api.'/embed/connect?origin='.rawurlencode($origin).'&name='.rawurlencode($name).'&state='.rawurlencode($state);
         ?>
         <div class="wrap">
+            <hr class="wp-header-end" style="display:none;">
             <div style="max-width:520px;margin:6vh auto;text-align:center;background:#fff;border:1px solid #dcdcde;border-radius:14px;padding:40px 32px;">
                 <h1 style="font-family:'Titillium Web','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:24px;margin:0 0 8px;"><?php esc_html_e('Connect to Emblem Studio', 'emblem-studio-lite'); ?></h1>
                 <p style="color:#50575e;font-size:14px;margin:0 0 8px;">
