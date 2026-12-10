@@ -1,0 +1,27 @@
+Third-party material in Emblem Studio
+
+Emblem Studio is licensed under the GNU General Public License, version 2 or
+later (see LICENSE.txt). It includes the following material from others.
+
+Fonts (admin screens only)
+  Inter 4.001, Copyright (c) 2016 The Inter Project Authors.
+  Titillium Web 1.002, Copyright (c) 2009-2011 by Accademia di Belle Arti di
+  Urbino and students of MA course of Visual design.
+  Both under the SIL Open Font License 1.1. Files, sources and the full licence
+  texts are in assets/fonts/ (README.txt, OFL-Inter.txt, OFL-TitilliumWeb.txt).
+
+Cloud provider address ranges (includes/data/datacenter-ranges.php)
+  A snapshot of the IP address ranges that cloud providers publish for anyone
+  to use, packed into a compact list so the plugin can tell visits from cloud
+  servers apart from visits by people. The file is data, not code. It is built
+  from these public lists:
+    AWS           https://ip-ranges.amazonaws.com/ip-ranges.json
+    Google Cloud  https://www.gstatic.com/ipranges/cloud.json
+    Azure         https://www.microsoft.com/en-us/download/details.aspx?id=56519
+    Oracle Cloud  https://docs.oracle.com/iaas/tools/public_ip_ranges.json
+    DigitalOcean  https://digitalocean.com/geo/google.csv
+    Linode        https://geoip.linode.com/
+  The plugin reads this file locally. It never fetches these lists itself.
+
+Icons and images (assets/images/)
+  The Emblem Studio menu icons are Emblem Studio's own artwork.
