@@ -43,7 +43,7 @@ final class Emblem_Studio_No_Delay {
 		if ( defined( 'EMBLEM_STUDIO_URL' ) ) {
 			$urls[] = EMBLEM_STUDIO_URL . 'assets/frontend.js';
 		}
-		$urls = (array) apply_filters( 'es_no_delay_urls', $urls );
+		$urls = (array) apply_filters( 'emblem_studio_no_delay_urls', $urls );
 
 		$needles = [];
 		foreach ( $urls as $url ) {

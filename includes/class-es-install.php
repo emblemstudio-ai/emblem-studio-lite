@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Install and migration code for the plugin's own custom tables; the object cache does not cover them, and changing their schema is this file's job.
+
 class Emblem_Studio_Install {
 
 	public static function deactivate(): void {
@@ -69,6 +71,7 @@ class Emblem_Studio_Install {
 			funnelkit_enabled TINYINT(1) NOT NULL DEFAULT 0,
 			funnelkit_contact_status VARCHAR(12) NOT NULL DEFAULT 'subscribed',
 			webhooks LONGTEXT NULL,
+			klaviyo LONGTEXT NULL,
 			connections LONGTEXT NULL,
 			lite_disabled LONGTEXT NULL,
 			display_order INT(11) NOT NULL DEFAULT 0,
@@ -285,6 +288,7 @@ class Emblem_Studio_Install {
 		dbDelta( $purchases );
 		self::create_rate_limits_table();
 		Emblem_Studio_Stats_Summary::create_tables();
+		self::create_klaviyo_table();
 
 		update_option( 'emblem_studio_db_version', EMBLEM_STUDIO_DB_VERSION );
 	}
@@ -352,11 +356,12 @@ class Emblem_Studio_Install {
 		}
 		$now  = current_time( 'mysql' );
 		$rows = $wpdb->get_results(
-			"SELECT id, active_from, active_until FROM {$forms} WHERE active_from IS NOT NULL OR active_until IS NOT NULL"
+			$wpdb->prepare( "SELECT id, active_from, active_until FROM %i WHERE active_from IS NOT NULL OR active_until IS NOT NULL", $forms )
 		);
 		foreach ( (array) $rows as $row ) {
 			$already = (int) $wpdb->get_var( $wpdb->prepare(
-				"SELECT COUNT(*) FROM {$segments} WHERE form_id = %d",
+				"SELECT COUNT(*) FROM %i WHERE form_id = %d",
+				$segments,
 				(int) $row->id
 			) );
 			if ( $already > 0 ) {
@@ -414,7 +419,7 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '2', '<' ) ) {
 			global $wpdb;
 			$events = self::table( 'events' );
-			$wpdb->query( "UPDATE $events SET event_type = 'page_view' WHERE event_type = 'impression'" );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET event_type = 'page_view' WHERE event_type = 'impression'", $events ) );
 			update_option( 'emblem_studio_db_version', '2' );
 		}
 
@@ -422,18 +427,18 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$forms = self::table( 'forms' );
 
-			$cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'funnelkit_lists', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN funnelkit_lists LONGTEXT NULL AFTER funnelkit_list_id" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN funnelkit_lists LONGTEXT NULL AFTER funnelkit_list_id", $forms ) );
 			}
 			if ( ! in_array( 'funnelkit_tags', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN funnelkit_tags LONGTEXT NULL AFTER funnelkit_lists" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN funnelkit_tags LONGTEXT NULL AFTER funnelkit_lists", $forms ) );
 			}
 
 			$wpdb->query(
-				"UPDATE $forms SET funnelkit_lists = JSON_ARRAY(funnelkit_list_id)
+				$wpdb->prepare( "UPDATE %i SET funnelkit_lists = JSON_ARRAY(funnelkit_list_id)
 				 WHERE funnelkit_list_id IS NOT NULL AND funnelkit_list_id > 0
-				 AND (funnelkit_lists IS NULL OR funnelkit_lists = '')"
+				 AND (funnelkit_lists IS NULL OR funnelkit_lists = '')", $forms )
 			);
 
 			update_option( 'emblem_studio_db_version', '3' );
@@ -442,9 +447,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '4', '<' ) ) {
 			global $wpdb;
 			$forms = self::table( 'forms' );
-			$cols  = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$cols  = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'field_mapping', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN field_mapping LONGTEXT NULL AFTER funnelkit_tags" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN field_mapping LONGTEXT NULL AFTER funnelkit_tags", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '4' );
 		}
@@ -454,16 +459,16 @@ class Emblem_Studio_Install {
 			$forms  = self::table( 'forms' );
 			$events = self::table( 'events' );
 
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'form_types', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN form_types LONGTEXT NULL AFTER field_mapping" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN form_types LONGTEXT NULL AFTER field_mapping", $forms ) );
 			}
-			$wpdb->query( "UPDATE $forms SET form_types = '[\"inline\"]' WHERE form_types IS NULL OR form_types = ''" );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET form_types = '[\"inline\"]' WHERE form_types IS NULL OR form_types = ''", $forms ) );
 
-			$event_cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$event_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'type', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN type VARCHAR(20) NOT NULL DEFAULT 'inline' AFTER event_type" );
-				$wpdb->query( "ALTER TABLE $events ADD INDEX form_type_event_time (form_id, type, event_type, created_at)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN type VARCHAR(20) NOT NULL DEFAULT 'inline' AFTER event_type", $events ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX form_type_event_time (form_id, type, event_type, created_at)", $events ) );
 			}
 
 			update_option( 'emblem_studio_db_version', '5' );
@@ -472,10 +477,10 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '6', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'trashed_at', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN trashed_at DATETIME NULL AFTER success_redirect_url" );
-				$wpdb->query( "ALTER TABLE $forms ADD INDEX trashed_at (trashed_at)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN trashed_at DATETIME NULL AFTER success_redirect_url", $forms ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX trashed_at (trashed_at)", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '6' );
 		}
@@ -483,16 +488,16 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '7', '<' ) ) {
 			global $wpdb;
 			$forms = self::table( 'forms' );
-			$wpdb->query( "UPDATE $forms SET status = 'inactive' WHERE status = 'draft'" );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'inactive' WHERE status = 'draft'", $forms ) );
 			update_option( 'emblem_studio_db_version', '7' );
 		}
 
 		if ( version_compare( $current, '8', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'auto_trigger_config', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN auto_trigger_config LONGTEXT NULL AFTER form_types" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN auto_trigger_config LONGTEXT NULL AFTER form_types", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '8' );
 		}
@@ -500,9 +505,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '9', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'display_rules', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN display_rules LONGTEXT NULL AFTER auto_trigger_config" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN display_rules LONGTEXT NULL AFTER auto_trigger_config", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '9' );
 		}
@@ -510,9 +515,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '10', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'use_shadow_dom', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN use_shadow_dom TINYINT(1) NOT NULL DEFAULT 0 AFTER display_rules" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN use_shadow_dom TINYINT(1) NOT NULL DEFAULT 0 AFTER display_rules", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '10' );
 		}
@@ -520,9 +525,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '11', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'popup_max_width', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN popup_max_width INT(11) NOT NULL DEFAULT 720 AFTER use_shadow_dom" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN popup_max_width INT(11) NOT NULL DEFAULT 720 AFTER use_shadow_dom", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '11' );
 		}
@@ -530,9 +535,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '12', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'popup_fullscreen', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN popup_fullscreen TINYINT(1) NOT NULL DEFAULT 0 AFTER popup_max_width" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN popup_fullscreen TINYINT(1) NOT NULL DEFAULT 0 AFTER popup_max_width", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '12' );
 		}
@@ -540,12 +545,12 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '13', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'active_from', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN active_from DATETIME NULL AFTER popup_fullscreen" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN active_from DATETIME NULL AFTER popup_fullscreen", $forms ) );
 			}
 			if ( ! in_array( 'active_until', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN active_until DATETIME NULL AFTER active_from" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN active_until DATETIME NULL AFTER active_from", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '13' );
 		}
@@ -553,9 +558,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '14', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'popup_close_theme', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN popup_close_theme VARCHAR(10) NOT NULL DEFAULT 'light' AFTER popup_fullscreen" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN popup_close_theme VARCHAR(10) NOT NULL DEFAULT 'light' AFTER popup_fullscreen", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '14' );
 		}
@@ -564,8 +569,7 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$rev   = self::table( 'form_revisions' );
 			$cc    = $wpdb->get_charset_collate();
-			$wpdb->query(
-				"CREATE TABLE IF NOT EXISTS $rev (
+			$sql = "CREATE TABLE IF NOT EXISTS $rev (
 					id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 					form_id BIGINT(20) UNSIGNED NOT NULL,
 					html LONGTEXT NULL,
@@ -575,15 +579,16 @@ class Emblem_Studio_Install {
 					created_by BIGINT(20) UNSIGNED NULL,
 					PRIMARY KEY  (id),
 					KEY form_id (form_id, created_at)
-				) $cc"
-			);
+				) $cc";
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql holds only our own table name ($rev, from self::table()) and the charset from $wpdb->get_charset_collate().
+			$wpdb->query( $sql );
 			update_option( 'emblem_studio_db_version', '15' );
 		}
 
 		if ( version_compare( $current, '16', '<' ) ) {
 			global $wpdb;
 			$forms = self::table( 'forms' );
-			$rows = $wpdb->get_results( "SELECT id, html FROM $forms WHERE html LIKE '<?xml%'" );
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, html FROM %i WHERE html LIKE %s', $forms, $wpdb->esc_like( '<?xml' ) . '%' ) );
 			foreach ( (array) $rows as $r ) {
 				$cleaned = preg_replace( '/^(?:<\?xml[^>]*\??>\s*)+/i', '', (string) $r->html );
 				if ( $cleaned !== $r->html ) {
@@ -597,13 +602,13 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$forms      = self::table( 'forms' );
 			$events     = self::table( 'events' );
-			$form_cols  = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
-			$event_cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$form_cols  = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
+			$event_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'track_clicks', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN track_clicks TINYINT(1) NOT NULL DEFAULT 1 AFTER popup_close_theme" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN track_clicks TINYINT(1) NOT NULL DEFAULT 1 AFTER popup_close_theme", $forms ) );
 			}
 			if ( ! in_array( 'click_target', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN click_target VARCHAR(191) NULL AFTER event_type" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN click_target VARCHAR(191) NULL AFTER event_type", $events ) );
 			}
 			update_option( 'emblem_studio_db_version', '17' );
 		}
@@ -611,9 +616,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '18', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'webhooks', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN webhooks LONGTEXT NULL AFTER track_clicks" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN webhooks LONGTEXT NULL AFTER track_clicks", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '18' );
 		}
@@ -621,9 +626,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '19', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'funnelkit_enabled', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN funnelkit_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER track_clicks" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN funnelkit_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER track_clicks", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '19' );
 		}
@@ -631,10 +636,10 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '20', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'display_order', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN display_order INT(11) NOT NULL DEFAULT 0 AFTER webhooks" );
-				$wpdb->query( "UPDATE $forms SET display_order = id WHERE display_order = 0" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN display_order INT(11) NOT NULL DEFAULT 0 AFTER webhooks", $forms ) );
+				$wpdb->query( $wpdb->prepare( "UPDATE %i SET display_order = id WHERE display_order = 0", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '20' );
 		}
@@ -645,18 +650,17 @@ class Emblem_Studio_Install {
 			$events     = self::table( 'events' );
 			$variants   = self::table( 'variants' );
 			$tests      = self::table( 'tests' );
-			$event_cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$event_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 
 			if ( ! in_array( 'variant', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN variant VARCHAR(8) NULL AFTER click_target" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN variant VARCHAR(8) NULL AFTER click_target", $events ) );
 			}
-			$event_indexes = $wpdb->get_col( "SHOW INDEX FROM $events", 2 );
+			$event_indexes = $wpdb->get_col( $wpdb->prepare( "SHOW INDEX FROM %i", $events ), 2 );
 			if ( ! in_array( 'form_variant_event_time', (array) $event_indexes, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD INDEX form_variant_event_time (form_id, variant, event_type, created_at)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX form_variant_event_time (form_id, variant, event_type, created_at)", $events ) );
 			}
 
-			$wpdb->query(
-				"CREATE TABLE IF NOT EXISTS $variants (
+			$sql = "CREATE TABLE IF NOT EXISTS $variants (
 					id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 					form_id BIGINT(20) UNSIGNED NOT NULL,
 					name VARCHAR(191) NULL,
@@ -671,11 +675,11 @@ class Emblem_Studio_Install {
 					PRIMARY KEY  (id),
 					KEY form_status (form_id, status),
 					KEY form_slot (form_id, slot)
-				) $cc"
-			);
+				) $cc";
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql holds only our own table name ($variants, from self::table()) and the charset from $wpdb->get_charset_collate().
+			$wpdb->query( $sql );
 
-			$wpdb->query(
-				"CREATE TABLE IF NOT EXISTS $tests (
+			$sql = "CREATE TABLE IF NOT EXISTS $tests (
 					id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 					form_id BIGINT(20) UNSIGNED NOT NULL,
 					status VARCHAR(20) NOT NULL DEFAULT 'running',
@@ -691,8 +695,9 @@ class Emblem_Studio_Install {
 					auto_eval_last_at DATETIME NULL,
 					PRIMARY KEY  (id),
 					KEY form_status (form_id, status)
-				) $cc"
-			);
+				) $cc";
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql holds only our own table name ($tests, from self::table()) and the charset from $wpdb->get_charset_collate().
+			$wpdb->query( $sql );
 
 			update_option( 'emblem_studio_db_version', '21' );
 		}
@@ -700,9 +705,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '22', '<' ) ) {
 			global $wpdb;
 			$tests = self::table( 'tests' );
-			$cols  = $wpdb->get_col( "SHOW COLUMNS FROM $tests" );
+			$cols  = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $tests ) );
 			if ( ! in_array( 'primary_metric', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $tests ADD COLUMN primary_metric VARCHAR(20) NOT NULL DEFAULT 'conversions' AFTER auto_declare" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN primary_metric VARCHAR(20) NOT NULL DEFAULT 'conversions' AFTER auto_declare", $tests ) );
 			}
 			update_option( 'emblem_studio_db_version', '22' );
 		}
@@ -710,13 +715,13 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '23', '<' ) ) {
 			global $wpdb;
 			$leads = self::table( 'leads' );
-			$cols  = $wpdb->get_col( "SHOW COLUMNS FROM $leads" );
+			$cols  = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $leads ) );
 			if ( ! in_array( 'is_bot', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $leads ADD COLUMN is_bot TINYINT(1) NOT NULL DEFAULT 0 AFTER error" );
-				$wpdb->query( "ALTER TABLE $leads ADD INDEX is_bot (is_bot)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN is_bot TINYINT(1) NOT NULL DEFAULT 0 AFTER error", $leads ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX is_bot (is_bot)", $leads ) );
 			}
 			if ( ! in_array( 'ip', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $leads ADD COLUMN ip VARCHAR(45) NULL AFTER is_bot" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN ip VARCHAR(45) NULL AFTER is_bot", $leads ) );
 			}
 			update_option( 'emblem_studio_db_version', '23' );
 		}
@@ -724,12 +729,12 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '24', '<' ) ) {
 			global $wpdb;
 			$events     = self::table( 'events' );
-			$event_cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$event_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'ua', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN ua VARCHAR(255) NULL AFTER post_id" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN ua VARCHAR(255) NULL AFTER post_id", $events ) );
 			}
 			if ( ! in_array( 'ip', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN ip VARCHAR(45) NULL AFTER ua" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN ip VARCHAR(45) NULL AFTER ua", $events ) );
 			}
 			update_option( 'emblem_studio_db_version', '24' );
 		}
@@ -737,12 +742,12 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '25', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'locked_by', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN locked_by BIGINT(20) UNSIGNED NULL AFTER trashed_at" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN locked_by BIGINT(20) UNSIGNED NULL AFTER trashed_at", $forms ) );
 			}
 			if ( ! in_array( 'locked_at', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN locked_at DATETIME NULL AFTER locked_by" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN locked_at DATETIME NULL AFTER locked_by", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '25' );
 		}
@@ -750,9 +755,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '26', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'connections', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN connections LONGTEXT NULL AFTER webhooks" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN connections LONGTEXT NULL AFTER webhooks", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '26' );
 		}
@@ -760,9 +765,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '27', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'locked_token', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN locked_token VARCHAR(64) NULL AFTER locked_at" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN locked_token VARCHAR(64) NULL AFTER locked_at", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '27' );
 		}
@@ -770,10 +775,10 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '28', '<' ) ) {
 			global $wpdb;
 			$events     = self::table( 'events' );
-			$event_cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$event_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'visitor', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN visitor VARCHAR(40) NULL AFTER ip" );
-				$wpdb->query( "ALTER TABLE $events ADD INDEX form_visitor_time (form_id, visitor, created_at)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN visitor VARCHAR(40) NULL AFTER ip", $events ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX form_visitor_time (form_id, visitor, created_at)", $events ) );
 			}
 			update_option( 'emblem_studio_db_version', '28' );
 		}
@@ -781,9 +786,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '29', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'use_design_system', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN use_design_system TINYINT(1) NOT NULL DEFAULT 1 AFTER use_shadow_dom" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN use_design_system TINYINT(1) NOT NULL DEFAULT 1 AFTER use_shadow_dom", $forms ) );
 			}
 			$ds_rev = self::table( 'design_system_revisions' );
 			$charset_collate = $wpdb->get_charset_collate();
@@ -806,22 +811,22 @@ class Emblem_Studio_Install {
 			$events = self::table( 'events' );
 			$leads  = self::table( 'leads' );
 
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'saas_form_id', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN saas_form_id BIGINT(20) UNSIGNED NULL AFTER id" );
-				$wpdb->query( "ALTER TABLE $forms ADD INDEX saas_form_id (saas_form_id)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN saas_form_id BIGINT(20) UNSIGNED NULL AFTER id", $forms ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX saas_form_id (saas_form_id)", $forms ) );
 			}
 
-			$event_cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$event_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'saas_event_id', $event_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN saas_event_id BIGINT(20) UNSIGNED NULL AFTER id" );
-				$wpdb->query( "ALTER TABLE $events ADD UNIQUE KEY saas_event_id (saas_event_id)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN saas_event_id BIGINT(20) UNSIGNED NULL AFTER id", $events ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD UNIQUE KEY saas_event_id (saas_event_id)", $events ) );
 			}
 
-			$lead_cols = $wpdb->get_col( "SHOW COLUMNS FROM $leads" );
+			$lead_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $leads ) );
 			if ( ! in_array( 'saas_lead_id', $lead_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $leads ADD COLUMN saas_lead_id BIGINT(20) UNSIGNED NULL AFTER id" );
-				$wpdb->query( "ALTER TABLE $leads ADD UNIQUE KEY saas_lead_id (saas_lead_id)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN saas_lead_id BIGINT(20) UNSIGNED NULL AFTER id", $leads ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD UNIQUE KEY saas_lead_id (saas_lead_id)", $leads ) );
 			}
 
 			update_option( 'emblem_studio_db_version', '30' );
@@ -830,9 +835,9 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '31', '<' ) ) {
 			global $wpdb;
 			$forms = self::table( 'forms' );
-			$cols  = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$cols  = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'lite_disabled', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN lite_disabled LONGTEXT NULL AFTER connections" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN lite_disabled LONGTEXT NULL AFTER connections", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '31' );
 		}
@@ -860,10 +865,10 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '33', '<' ) ) {
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'archived_at', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN archived_at DATETIME NULL AFTER trashed_at" );
-				$wpdb->query( "ALTER TABLE $forms ADD INDEX archived_at (archived_at)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN archived_at DATETIME NULL AFTER trashed_at", $forms ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX archived_at (archived_at)", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '33' );
 		}
@@ -871,7 +876,7 @@ class Emblem_Studio_Install {
 		if ( version_compare( $current, '34', '<' ) ) {
 			global $wpdb;
 			$forms = self::table( 'forms' );
-			$wpdb->query( "ALTER TABLE $forms MODIFY COLUMN funnelkit_enabled TINYINT(1) NOT NULL DEFAULT 0" );
+			$wpdb->query( $wpdb->prepare( "ALTER TABLE %i MODIFY COLUMN funnelkit_enabled TINYINT(1) NOT NULL DEFAULT 0", $forms ) );
 			update_option( 'emblem_studio_db_version', '34' );
 		}
 
@@ -910,19 +915,19 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$lead_consents = self::table( 'lead_consents' );
 
-			$has_field = $wpdb->get_var( "SHOW COLUMNS FROM {$lead_consents} LIKE 'field_name'" );
+			$has_field = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $lead_consents, 'field_name' ) );
 			if ( ! $has_field ) {
-				$wpdb->query( "ALTER TABLE {$lead_consents} ADD COLUMN field_name VARCHAR(191) NOT NULL DEFAULT '' AFTER lead_id" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN field_name VARCHAR(191) NOT NULL DEFAULT '' AFTER lead_id", $lead_consents ) );
 			}
 
-			$has_old_index = $wpdb->get_var( "SHOW INDEX FROM {$lead_consents} WHERE Key_name = 'lead_id'" );
+			$has_old_index = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = 'lead_id'", $lead_consents ) );
 			if ( $has_old_index ) {
-				$wpdb->query( "ALTER TABLE {$lead_consents} DROP INDEX lead_id" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i DROP INDEX lead_id", $lead_consents ) );
 			}
 
-			$has_new_index = $wpdb->get_var( "SHOW INDEX FROM {$lead_consents} WHERE Key_name = 'lead_field'" );
+			$has_new_index = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = 'lead_field'", $lead_consents ) );
 			if ( ! $has_new_index ) {
-				$wpdb->query( "ALTER TABLE {$lead_consents} ADD UNIQUE KEY lead_field (lead_id, field_name)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD UNIQUE KEY lead_field (lead_id, field_name)", $lead_consents ) );
 			}
 
 			update_option( 'emblem_studio_db_version', '36' );
@@ -932,9 +937,9 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$leads = self::table( 'leads' );
 
-			$has_signals = $wpdb->get_var( "SHOW COLUMNS FROM {$leads} LIKE 'bot_signals'" );
+			$has_signals = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $leads, 'bot_signals' ) );
 			if ( ! $has_signals ) {
-				$wpdb->query( "ALTER TABLE {$leads} ADD COLUMN bot_signals TEXT NULL AFTER is_bot" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN bot_signals TEXT NULL AFTER is_bot", $leads ) );
 			}
 
 			delete_option( 'es_saas_pull_leads_after' );
@@ -946,8 +951,8 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$forms = self::table( 'forms' );
 
-			$wpdb->query( "UPDATE {$forms} SET status = 'inactive' WHERE trashed_at IS NOT NULL AND status = 'active'" );
-			$wpdb->query( "UPDATE {$forms} SET status = 'inactive' WHERE archived_at IS NOT NULL AND status = 'active'" );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'inactive' WHERE trashed_at IS NOT NULL AND status = 'active'", $forms ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'inactive' WHERE archived_at IS NOT NULL AND status = 'active'", $forms ) );
 
 			update_option( 'emblem_studio_db_version', '38' );
 		}
@@ -957,20 +962,20 @@ class Emblem_Studio_Install {
 			$forms = self::table( 'forms' );
 			$tests = self::table( 'tests' );
 
-			$has_enabled = $wpdb->get_var( "SHOW COLUMNS FROM {$forms} LIKE 'enabled'" );
+			$has_enabled = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $forms, 'enabled' ) );
 			if ( ! $has_enabled ) {
-				$wpdb->query( "ALTER TABLE {$forms} ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER status" );
-				$wpdb->query( "UPDATE {$forms} SET enabled = 1 WHERE status = 'active'" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER status", $forms ) );
+				$wpdb->query( $wpdb->prepare( "UPDATE %i SET enabled = 1 WHERE status = 'active'", $forms ) );
 			}
 
-			$has_live = $wpdb->get_var( "SHOW COLUMNS FROM {$tests} LIKE 'live_seconds'" );
+			$has_live = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $tests, 'live_seconds' ) );
 			if ( ! $has_live ) {
-				$wpdb->query( "ALTER TABLE {$tests} ADD COLUMN live_seconds BIGINT(20) UNSIGNED NOT NULL DEFAULT 0 AFTER ended_at" );
-				$wpdb->query( "ALTER TABLE {$tests} ADD COLUMN live_since DATETIME NULL AFTER live_seconds" );
-				$wpdb->query( "ALTER TABLE {$tests} ADD COLUMN paused_at DATETIME NULL AFTER live_since" );
-				$wpdb->query( "ALTER TABLE {$tests} ADD COLUMN pause_log LONGTEXT NULL AFTER paused_at" );
-				$wpdb->query( "ALTER TABLE {$tests} ADD COLUMN design_changed_at DATETIME NULL AFTER pause_log" );
-				$wpdb->query( "UPDATE {$tests} SET live_since = started_at WHERE status = 'running'" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN live_seconds BIGINT(20) UNSIGNED NOT NULL DEFAULT 0 AFTER ended_at", $tests ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN live_since DATETIME NULL AFTER live_seconds", $tests ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN paused_at DATETIME NULL AFTER live_since", $tests ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN pause_log LONGTEXT NULL AFTER paused_at", $tests ) );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN design_changed_at DATETIME NULL AFTER pause_log", $tests ) );
+				$wpdb->query( $wpdb->prepare( "UPDATE %i SET live_since = started_at WHERE status = 'running'", $tests ) );
 			}
 
 			if ( class_exists( 'Emblem_Studio_Form_Repo' ) ) {
@@ -996,9 +1001,9 @@ class Emblem_Studio_Install {
 			self::create_purchases_table();
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $forms" );
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'track_purchases', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN track_purchases TINYINT(1) NOT NULL DEFAULT 0 AFTER track_clicks" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN track_purchases TINYINT(1) NOT NULL DEFAULT 0 AFTER track_clicks", $forms ) );
 			}
 			update_option( 'emblem_studio_db_version', '43' );
 		}
@@ -1007,10 +1012,10 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$consents = self::table( 'lead_consents' );
 			$leads    = self::table( 'leads' );
-			if ( ! $wpdb->get_var( "SHOW COLUMNS FROM {$consents} LIKE 'email'" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$wpdb->query( "ALTER TABLE {$consents} ADD COLUMN email VARCHAR(191) NULL AFTER lead_id, ADD KEY email (email)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $consents, 'email' ) ) ) {
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN email VARCHAR(191) NULL AFTER lead_id, ADD KEY email (email)", $consents ) );
 			}
-			$wpdb->query( "UPDATE {$consents} c JOIN {$leads} l ON l.id = c.lead_id SET c.email = l.email WHERE c.email IS NULL AND l.email IS NOT NULL AND l.email <> ''" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( "UPDATE %i c JOIN %i l ON l.id = c.lead_id SET c.email = l.email WHERE c.email IS NULL AND l.email IS NOT NULL AND l.email <> ''", $consents, $leads ) );
 			update_option( 'emblem_studio_db_version', '44' );
 		}
 
@@ -1020,14 +1025,14 @@ class Emblem_Studio_Install {
 			}
 			global $wpdb;
 			$events = self::table( 'events' );
-			$cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'lead_id', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN lead_id BIGINT(20) UNSIGNED NULL, ADD KEY lead_id (lead_id)" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN lead_id BIGINT(20) UNSIGNED NULL, ADD KEY lead_id (lead_id)", $events ) );
 			}
 			if ( ! in_array( 'measurement_mode', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN measurement_mode VARCHAR(12) NULL" );
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN measurement_mode VARCHAR(12) NULL", $events ) );
 			}
-			$cols = $wpdb->get_col( "SHOW COLUMNS FROM $events" );
+			$cols = $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( in_array( 'lead_id', $cols, true ) && in_array( 'measurement_mode', $cols, true ) ) {
 				update_option( 'emblem_studio_db_version', '45' );
 				delete_option( self::MIGRATION_ERROR_OPTION );
@@ -1043,11 +1048,11 @@ class Emblem_Studio_Install {
 			}
 			global $wpdb;
 			$forms     = self::table( 'forms' );
-			$form_cols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $forms" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( ! in_array( 'funnelkit_contact_status', $form_cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $forms ADD COLUMN funnelkit_contact_status VARCHAR(12) NOT NULL DEFAULT 'subscribed' AFTER funnelkit_enabled" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN funnelkit_contact_status VARCHAR(12) NOT NULL DEFAULT 'subscribed' AFTER funnelkit_enabled", $forms ) );
 			}
-			$form_cols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $forms" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $forms ) );
 			if ( in_array( 'funnelkit_contact_status', $form_cols, true ) ) {
 				update_option( 'emblem_studio_db_version', '46' );
 				delete_option( self::MIGRATION_ERROR_OPTION );
@@ -1063,11 +1068,11 @@ class Emblem_Studio_Install {
 			}
 			global $wpdb;
 			$events = self::table( 'events' );
-			$cols   = (array) $wpdb->get_col( "SHOW COLUMNS FROM $events" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$cols   = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'step', $cols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN step VARCHAR(64) NULL, ADD KEY form_event_step (form_id, event_type, step)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN step VARCHAR(64) NULL, ADD KEY form_event_step (form_id, event_type, step)", $events ) );
 			}
-			$cols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $events" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$cols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( in_array( 'step', $cols, true ) ) {
 				update_option( 'emblem_studio_db_version', '47' );
 				delete_option( self::MIGRATION_ERROR_OPTION );
@@ -1086,7 +1091,7 @@ class Emblem_Studio_Install {
 			$t = Emblem_Studio_Rate_Limit::table();
 			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $t ) ) ) === $t ) {
 				foreach ( [ '_transient_esf_rl_', '_transient_timeout_esf_rl_' ] as $prefix ) {
-					$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) );
+					$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE option_name LIKE %s", $wpdb->options, $wpdb->esc_like( $prefix ) . '%' ) );
 				}
 				update_option( 'emblem_studio_db_version', '48' );
 				delete_option( self::MIGRATION_ERROR_OPTION );
@@ -1103,16 +1108,16 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$events = self::table( 'events' );
 			$leads  = self::table( 'leads' );
-			$ecols  = (array) $wpdb->get_col( "SHOW COLUMNS FROM $events" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$ecols  = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
 			if ( ! in_array( 'source', $ecols, true ) ) {
-				$wpdb->query( "ALTER TABLE $events ADD COLUMN source VARCHAR(12) NULL AFTER step" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN source VARCHAR(12) NULL AFTER step", $events ) );
 			}
-			$lcols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $leads" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$lcols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $leads ) );
 			if ( ! in_array( 'source', $lcols, true ) ) {
-				$wpdb->query( "ALTER TABLE $leads ADD COLUMN source TEXT NULL AFTER ip" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN source TEXT NULL AFTER ip", $leads ) );
 			}
-			$ecols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $events" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$lcols = (array) $wpdb->get_col( "SHOW COLUMNS FROM $leads" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$ecols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $events ) );
+			$lcols = (array) $wpdb->get_col( $wpdb->prepare( "SHOW COLUMNS FROM %i", $leads ) );
 			if ( in_array( 'source', $ecols, true ) && in_array( 'source', $lcols, true ) ) {
 				update_option( 'emblem_studio_db_version', '49' );
 				delete_option( self::MIGRATION_ERROR_OPTION );
@@ -1144,10 +1149,10 @@ class Emblem_Studio_Install {
 			global $wpdb;
 			$events = self::table( 'events' );
 			$has    = static function () use ( $wpdb, $events ): bool {
-				return (bool) $wpdb->get_var( "SHOW INDEX FROM $events WHERE Key_name = 'created_at'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				return (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = 'created_at'", $events ) );
 			};
 			if ( ! $has() ) {
-				$wpdb->query( "ALTER TABLE $events ADD KEY created_at (created_at)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY created_at (created_at)", $events ) );
 			}
 			if ( $has() ) {
 				update_option( 'emblem_studio_db_version', '51' );
@@ -1171,12 +1176,13 @@ class Emblem_Studio_Install {
 				[ $leads, 'bot_time', '(is_bot, created_at)' ],
 			];
 			$has = static function ( string $table, string $key ) use ( $wpdb ): bool {
-				return (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM $table WHERE Key_name = %s", $key ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				return (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $table, $key ) );
 			};
 			$ok = true;
 			foreach ( $want as [ $table, $key, $cols ] ) {
 				if ( ! $has( $table, $key ) ) {
-					$wpdb->query( "ALTER TABLE $table ADD KEY $key $cols" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table, key name and columns all come from the fixed $want list above: our own table names and index definitions.
+					$wpdb->query( "ALTER TABLE $table ADD KEY $key $cols" );
 				}
 				$ok = $ok && $has( $table, $key );
 			}
@@ -1188,6 +1194,68 @@ class Emblem_Studio_Install {
 				return;
 			}
 		}
+
+		if ( version_compare( $current, '53', '<' ) ) {
+			if ( self::migration_failed_recently( '53' ) ) {
+				return;
+			}
+			global $wpdb;
+			foreach ( [ 'daily_stats', 'daily_people', 'daily_visitors', 'summary_progress' ] as $name ) {
+				$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table( $name ) ) );
+			}
+			Emblem_Studio_Stats_Summary::create_tables();
+			if ( Emblem_Studio_Stats_Summary::ready() ) {
+				update_option( 'emblem_studio_db_version', '53' );
+				delete_option( self::MIGRATION_ERROR_OPTION );
+			} else {
+				self::record_migration_failure( '53', (string) $wpdb->last_error );
+				return;
+			}
+		}
+
+		if ( version_compare( $current, '54', '<' ) ) {
+			if ( self::migration_failed_recently( '54' ) ) {
+				return;
+			}
+			global $wpdb;
+			$forms     = self::table( 'forms' );
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $forms ) );
+			if ( ! in_array( 'klaviyo', $form_cols, true ) ) {
+				$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN klaviyo LONGTEXT NULL AFTER webhooks', $forms ) );
+			}
+			self::create_klaviyo_table();
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $forms ) );
+			$has_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', self::table( 'klaviyo_deliveries' ) ) ) === self::table( 'klaviyo_deliveries' );
+			if ( in_array( 'klaviyo', $form_cols, true ) && $has_table ) {
+				update_option( 'emblem_studio_db_version', '54' );
+				delete_option( self::MIGRATION_ERROR_OPTION );
+			} else {
+				self::record_migration_failure( '54', (string) $wpdb->last_error );
+				return;
+			}
+		}
+	}
+
+	private static function create_klaviyo_table(): void {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$table           = self::table( 'klaviyo_deliveries' );
+		$charset_collate = $wpdb->get_charset_collate();
+		dbDelta( "CREATE TABLE {$table} (
+			id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+			lead_id BIGINT(20) UNSIGNED NOT NULL,
+			status VARCHAR(12) NOT NULL DEFAULT 'pending',
+			attempts INT(11) NOT NULL DEFAULT 0,
+			progress TEXT NULL,
+			error TEXT NULL,
+			note VARCHAR(500) NULL,
+			sent_at DATETIME NULL,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY lead_id (lead_id),
+			KEY status_time (status, updated_at)
+		) $charset_collate;" );
 	}
 
 	private static function create_rate_limits_table(): void {
@@ -1244,13 +1312,13 @@ class Emblem_Studio_Install {
 			$has_old = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $old ) ) === $old;
 			$has_new = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $new ) ) === $new;
 			if ( $has_old && ! $has_new ) {
-				$wpdb->query( "RENAME TABLE `$old` TO `$new`" );
+				$wpdb->query( $wpdb->prepare( "RENAME TABLE %i TO %i", $old, $new ) );
 			}
 		}
 
 		$like   = $wpdb->esc_like( 'optin_studio_' ) . '%';
 		$legacy = $wpdb->get_col(
-			$wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $like )
+			$wpdb->prepare( "SELECT option_name FROM %i WHERE option_name LIKE %s", $wpdb->options, $like )
 		);
 		foreach ( (array) $legacy as $old_key ) {
 			$new_key = 'emblem_studio_' . substr( (string) $old_key, strlen( 'optin_studio_' ) );

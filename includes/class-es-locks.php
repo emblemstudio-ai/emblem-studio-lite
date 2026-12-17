@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom forms table; the object cache does not cover it, and a lock must always read the live row.
+
 class Emblem_Studio_Locks {
 
 	const TIMEOUT = 90;
@@ -14,7 +16,7 @@ class Emblem_Studio_Locks {
 	private static function row( int $form_id ) {
 		global $wpdb;
 		$t = self::table();
-		return $wpdb->get_row( $wpdb->prepare( "SELECT locked_by, locked_token, locked_at FROM $t WHERE id = %d", $form_id ) );
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT locked_by, locked_token, locked_at FROM %i WHERE id = %d', $t, $form_id ) );
 	}
 
 	private static function fresh( $row ): bool {
@@ -98,7 +100,7 @@ class Emblem_Studio_Locks {
 		global $wpdb;
 		$t    = self::table();
 		$in   = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, locked_by, locked_token, locked_at FROM $t WHERE id IN ($in)", ...$ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, locked_by, locked_token, locked_at FROM %i WHERE id IN ($in)", $t, ...$ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in is a list of %d placeholders built with array_fill(), one per id.
 		$out  = [];
 		foreach ( $rows as $row ) {
 			$uid = self::holder_of_row( $row );

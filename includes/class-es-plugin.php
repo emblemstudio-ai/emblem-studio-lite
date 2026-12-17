@@ -16,6 +16,7 @@ class Emblem_Studio_Plugin {
 
 	private function __construct() {
 		$shortcode = new Emblem_Studio_Shortcode();
+		add_action( 'wp_enqueue_scripts', static fn () => Emblem_Studio_Consent_Check::maybe_enqueue( $shortcode ) );
 		if ( Emblem_Studio_Caps::has( 'auto_shells' ) && class_exists( 'Emblem_Studio_Auto_Shells' ) ) {
 			new Emblem_Studio_Auto_Shells( $shortcode );
 		}

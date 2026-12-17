@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Inserts and updates rows in the plugin's own leads table; the object cache does not cover it.
+
 class Emblem_Studio_Ajax {
 
 	private const SUBMIT_WINDOW       = 60;
@@ -34,6 +36,8 @@ class Emblem_Studio_Ajax {
 		add_action( 'wp_ajax_nopriv_es_engage',       [ $this, 'engage' ] );
 		add_action( 'wp_ajax_es_dropoff',             [ $this, 'dropoff' ] );
 		add_action( 'wp_ajax_nopriv_es_dropoff',      [ $this, 'dropoff' ] );
+		add_action( 'wp_ajax_es_event_visitor',       [ $this, 'event_visitor' ] );
+		add_action( 'wp_ajax_nopriv_es_event_visitor', [ $this, 'event_visitor' ] );
 		add_action( 'wp_ajax_es_stamp',               [ $this, 'stamp' ] );
 		add_action( 'wp_ajax_nopriv_es_stamp',        [ $this, 'stamp' ] );
 		add_action( 'wp_ajax_es_submit',              [ $this, 'submit' ] );
@@ -79,7 +83,7 @@ class Emblem_Studio_Ajax {
 	}
 
 	public function stamp(): void {
-		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
+		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		if ( ! $form_id || $this->bucket_exceeded( 'stamp', 60, 60 ) ) {
 			wp_send_json_success( [ 'stamp' => '' ] );
 		}
@@ -91,12 +95,12 @@ class Emblem_Studio_Ajax {
 	}
 
 	public function click(): void {
-		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
+		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		if ( ! $form_id ) {
 			wp_send_json_error( [ 'message' => 'Missing form_id' ], 400 );
 		}
 
-		$shell        = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline';
+		$shell        = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		$valid_shells = Emblem_Studio_Form_Repo::valid_types();
 		if ( ! in_array( $shell, $valid_shells, true ) ) {
 			$shell = 'inline';
@@ -128,13 +132,13 @@ class Emblem_Studio_Ajax {
 			wp_send_json_success();
 		}
 
-		$target = isset( $_POST['target'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['target'] ) ) : '';
+		$target = isset( $_POST['target'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['target'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		$target = preg_replace( '/\s+/', ' ', trim( $target ) );
 		if ( $target === '' ) {
 			$target = '__untagged__';
 		}
 
-		$post_id = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null;
+		$post_id = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		$recorded = Emblem_Studio_Event_Recorder::record( $form_id, 'click', $post_id, $shell, $target, $variant );
 
 		if ( $recorded && class_exists( 'Emblem_Studio_AB' ) && $target !== '__close__' && $target !== '__backdrop__' ) {
@@ -153,8 +157,8 @@ class Emblem_Studio_Ajax {
 		}
 
 		if ( Emblem_Studio_Event_Recorder::filter_bots_enabled() && Emblem_Studio_Event_Recorder::is_bot_request() ) {
-			$bot_form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
-			$bot_shell   = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline';
+			$bot_form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
+			$bot_shell   = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 			if ( ! in_array( $bot_shell, Emblem_Studio_Form_Repo::valid_types(), true ) ) {
 				$bot_shell = 'inline';
 			}
@@ -163,8 +167,8 @@ class Emblem_Studio_Ajax {
 			}
 			wp_send_json_success();
 		}
-		$dc_form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
-		$dc_shell   = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline';
+		$dc_form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
+		$dc_shell   = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		if ( ! in_array( $dc_shell, Emblem_Studio_Form_Repo::valid_types(), true ) ) {
 			$dc_shell = 'inline';
 		}
@@ -172,13 +176,13 @@ class Emblem_Studio_Ajax {
 			wp_send_json_success();
 		}
 
-		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
+		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		if ( Emblem_Studio_Measurement::policy( [ 'form_id' => $form_id, 'event_type' => $event_type, 'lead_id' => null ] ) === 'legacy' ) {
 			Emblem_Studio_Display_Rules::ensure_visitor_cookie();
 		}
 
-		$post_id = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null;
-		$shell   = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline';
+		$post_id = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
+		$shell   = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		$valid_shells = Emblem_Studio_Form_Repo::valid_types();
 		if ( ! in_array( $shell, $valid_shells, true ) ) {
 			$shell = 'inline';
@@ -196,8 +200,25 @@ class Emblem_Studio_Ajax {
 		if ( ! $form || ! Emblem_Studio_Form_Repo::is_currently_active( $form ) ) {
 			wp_send_json_success();
 		}
-		$step = $event_type === 'dropoff' && isset( $_POST['step'] ) ? wp_unslash( (string) $_POST['step'] ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		Emblem_Studio_Event_Recorder::record( $form_id, $event_type, $post_id, $shell, null, $variant, null, $step );
+		$step = $event_type === 'dropoff' && isset( $_POST['step'] ) ? wp_unslash( (string) $_POST['step'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Public visitor endpoint (see the note above the class); Event_Recorder::record() cleans the step value.
+		$recorded = Emblem_Studio_Event_Recorder::record( $form_id, $event_type, $post_id, $shell, null, $variant, null, $step );
+		$receipt = $recorded && $event_type === 'view' ? Emblem_Studio_Event_Receipt::for_last_event() : null;
+		wp_send_json_success( $receipt !== null ? [ 'receipt' => $receipt ] : null );
+	}
+
+	public function event_visitor(): void {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
+		$visitor  = isset( $_POST['vid'] ) ? mb_substr( (string) preg_replace( '/[^a-zA-Z0-9-]/', '', sanitize_text_field( wp_unslash( (string) $_POST['vid'] ) ) ), 0, 40 ) : '';
+		$receipts = isset( $_POST['receipts'] ) && is_array( $_POST['receipts'] ) ? array_map( 'sanitize_text_field', array_filter( wp_unslash( $_POST['receipts'] ), 'is_string' ) ) : [];
+		// phpcs:enable
+		if ( $visitor !== '' && $receipts && ! $this->bucket_exceeded( 'event_visitor', self::EVENT_WINDOW, self::EVENT_MAX ) ) {
+			foreach ( array_slice( $receipts, 0, 20 ) as $receipt ) {
+				$event_id = Emblem_Studio_Event_Receipt::event_id( $receipt );
+				if ( $event_id !== null ) {
+					Emblem_Studio_Event_Recorder::add_visitor( $event_id, $visitor );
+				}
+			}
+		}
 		wp_send_json_success();
 	}
 
@@ -221,7 +242,7 @@ class Emblem_Studio_Ajax {
 	}
 
 	public function submit(): void {
-		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0;
+		$form_id = isset( $_POST['form_id'] ) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		if ( Emblem_Studio_Measurement::policy( [ 'form_id' => $form_id, 'event_type' => 'conversion', 'lead_id' => null ] ) === 'legacy' ) {
 			Emblem_Studio_Display_Rules::ensure_visitor_cookie();
 		}
@@ -230,11 +251,11 @@ class Emblem_Studio_Ajax {
 			wp_send_json_error( [ 'message' => 'Missing form_id' ], 400 );
 		}
 
-		$is_preview = ! empty( $_POST['es_preview'] ) && current_user_can( 'edit_posts' );
+		$is_preview = ! empty( $_POST['es_preview'] ) && current_user_can( 'edit_posts' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 
-		$trap_filled = ! empty( $_POST['esf_hp'] );
+		$trap_filled = ! empty( $_POST['esf_hp'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 
-		$stamp      = isset( $_POST['es_stamp'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['es_stamp'] ) ) : '';
+		$stamp      = isset( $_POST['es_stamp'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['es_stamp'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		$stamped_at = Emblem_Studio_Form_Stamp::issued_at( $stamp, (string) $form_id );
 		if ( $stamped_at !== null && $trap_filled && ! Emblem_Studio_Form_Stamp::claim( $stamp ) ) {
 			$stamped_at = null;
@@ -242,7 +263,7 @@ class Emblem_Studio_Ajax {
 		$elapsed_ms  = $stamped_at !== null ? (int) round( microtime( true ) * 1000 ) - $stamped_at : null;
 		$looks_human = $elapsed_ms !== null && $elapsed_ms >= self::MIN_HUMAN_SUBMIT_MS;
 
-		$ua        = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		$ua        = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		$ua_bot    = Emblem_Studio_Event_Recorder::matched_bot_label( $ua );
 		$dc        = Emblem_Studio_Event_Recorder::detect_datacenter_enabled()
 			? Emblem_Studio_Event_Recorder::datacenter_provider( $this->client_ip() )
@@ -269,16 +290,16 @@ class Emblem_Studio_Ajax {
 
 		if ( $hp_filled ) {
 			if ( ! $this->bot_row_allowed( 'hp', $form_id ) ) {
-				wp_send_json_success( [ 'mode' => 'inline_state' ] );
+				wp_send_json_success( [ 'mode' => 'inline_state' ] + $this->bot_receipt() );
 			}
 			Emblem_Studio_Logger::info( 'Honeypot triggered', [ 'form_id' => $form_id ] );
-			$hp_shell = isset( $_POST['type'] ) ? sanitize_key( (string) $_POST['type'] ) : 'inline';
+			$hp_shell = isset( $_POST['type'] ) ? sanitize_key( (string) $_POST['type'] ) : 'inline'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 			if ( ! in_array( $hp_shell, Emblem_Studio_Form_Repo::valid_types(), true ) ) {
 				$hp_shell = 'inline';
 			}
 			Emblem_Studio_Event_Recorder::record( $form_id, 'honeypot_blocked', null, $hp_shell, $bot_label !== '' ? $bot_label : null );
 			$this->save_bot_lead( $form_id, $bot_signals );
-			wp_send_json_success( [ 'mode' => 'inline_state' ] );
+			wp_send_json_success( [ 'mode' => 'inline_state' ] + $this->bot_receipt() );
 		}
 
 		if ( $this->bucket_exceeded( 'sub_' . $form_id, self::SUBMIT_WINDOW, self::SUBMIT_MAX ) ) {
@@ -407,7 +428,7 @@ class Emblem_Studio_Ajax {
 			$custom_fields[ $key ] = $value;
 		}
 
-		$source = Emblem_Studio_Visit_Source::from_request( isset( $_POST['es_source'] ) ? wp_unslash( (string) $_POST['es_source'] ) : null );
+		$source = Emblem_Studio_Visit_Source::from_request( isset( $_POST['es_source'] ) ? wp_unslash( (string) $_POST['es_source'] ) : null ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Public visitor endpoint (see the note above the class); Visit_Source::from_request() cleans and allow-lists the value.
 
 		global $wpdb;
 		$inserted = $wpdb->insert( Emblem_Studio_Install::table( 'leads' ), [
@@ -434,7 +455,7 @@ class Emblem_Studio_Ajax {
 			(string) $form->html,
 			$lead_id,
 			$fields,
-			isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : null,
+			isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : null, // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 			$this->ab_slot( $form_id ) ?: null
 		);
 
@@ -472,14 +493,16 @@ class Emblem_Studio_Ajax {
 			], [ 'id' => $lead_id ] );
 		}
 
-		$post_id      = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null;
-		$shell        = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline';
+		$post_id      = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
+		$shell        = isset( $_POST['type'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['type'] ) ) : 'inline'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		$valid_shells = Emblem_Studio_Form_Repo::valid_types();
 		if ( ! in_array( $shell, $valid_shells, true ) ) {
 			$shell = 'inline';
 		}
+		$event_receipt = null;
 		if ( ! $is_preview ) {
 			$recorded = Emblem_Studio_Event_Recorder::record( $form_id, 'conversion', $post_id, $shell, null, $this->ab_slot( $form_id ), $lead_id, null, $source['channel'] ?? null );
+			$event_receipt = $recorded ? Emblem_Studio_Event_Receipt::for_last_event() : null;
 
 			if ( $recorded && class_exists( 'Emblem_Studio_AB' ) ) {
 				Emblem_Studio_AB::auto_winner_check( $form_id );
@@ -501,12 +524,17 @@ class Emblem_Studio_Ajax {
 			Emblem_Studio_Webhooks::send_for_form( $form_for_hooks, $webhook_payload );
 		}
 
+
 		wp_send_json_success( [
 			'mode'             => $form->success_mode,
 			'success_message'  => null,
 			'redirect_url'     => $form->success_mode === 'redirect' ? ( Emblem_Studio_Form_Repo::safe_redirect_url( (string) $form->success_redirect_url ) ?: null ) : null,
 			'funnelkit_pushed' => (bool) $push['ok'],
-		] );
+		] + ( $event_receipt !== null ? [ 'event_receipt' => $event_receipt ] : [] ) );
+	}
+
+	private function bot_receipt(): array {
+		return empty( $_POST['vid'] ) ? [ 'event_receipt' => Emblem_Studio_Event_Receipt::decoy() ] : []; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 	}
 
 	private function ab_slot( int $form_id ): string {
@@ -523,8 +551,8 @@ class Emblem_Studio_Ajax {
 		check_ajax_referer( 'es_test_webhook', 'nonce' );
 
 		$url     = isset( $_POST['url'] )     ? esc_url_raw( wp_unslash( (string) $_POST['url'] ) )         : '';
-		$secret  = isset( $_POST['secret'] )  ? (string) wp_unslash( $_POST['secret'] )                    : '';
-		$headers = isset( $_POST['headers'] ) ? (string) wp_unslash( $_POST['headers'] )                   : '';
+		$secret  = isset( $_POST['secret'] )  ? (string) wp_unslash( $_POST['secret'] )                    : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Admin only (nonce and manage_options checked above). The secret is an HMAC key used byte for byte and never printed; sanitizing would change the key.
+		$headers = isset( $_POST['headers'] ) ? (string) wp_unslash( $_POST['headers'] )                   : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Admin only (nonce and manage_options checked above). Webhooks::parse_headers() splits and validates it line by line, same as the saved setting.
 		if ( $url === '' ) {
 			wp_send_json_error( [ 'message' => __( 'Please enter a URL first.', 'emblem-studio-lite' ) ], 400 );
 		}
@@ -679,7 +707,7 @@ class Emblem_Studio_Ajax {
 
 	private function collect_fields(): array {
 		$out = [];
-		foreach ( $_POST as $k => $v ) {
+		foreach ( $_POST as $k => $v ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 			if ( in_array( $k, [ 'action', '_wpnonce', '_wp_http_referer', 'form_id', 'post_id', 'esf_hp', 'es_stamp', 'es_ts', 'es_el', 'es_source' ], true ) ) {
 				continue;
 			}
@@ -755,10 +783,10 @@ class Emblem_Studio_Ajax {
 		if ( ! $this->bot_row_allowed( 'hit', $form_id ) ) {
 			return;
 		}
-		$ua      = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		$ua      = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		$label   = $label_override !== '' ? $label_override : Emblem_Studio_Event_Recorder::matched_bot_label( $ua );
 		$ip      = Emblem_Studio_Event_Recorder::anonymize_ip( $this->client_ip() );
-		$post_id = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null;
+		$post_id = isset( $_POST['post_id'] ) && (int) $_POST['post_id'] > 0 ? (int) $_POST['post_id'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
 		Emblem_Studio_Event_Recorder::record_bot( $form_id, $shell, $post_id, $label, $ua, $ip );
 	}
 

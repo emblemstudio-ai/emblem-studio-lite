@@ -3,7 +3,9 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-$es_owned = require __DIR__ . '/includes/es-owned-data.php';
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Uninstall: drops the plugin's own tables and deletes its own options by prefix; the cache is flushed at the end.
+
+$emblem_studio_owned = require __DIR__ . '/includes/es-owned-data.php';
 
 if ( ! function_exists( 'emblem_studio_uninstall_site' ) ) {
 	function emblem_studio_uninstall_site( array $owned ): void {
@@ -37,7 +39,7 @@ if ( ! function_exists( 'emblem_studio_uninstall_site' ) ) {
 		$like   = $wpdb->esc_like( $wpdb->prefix . $owned['table_prefix'] ) . '%';
 		$tables = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) );
 		foreach ( $tables as $t ) {
-			$wpdb->query( 'DROP TABLE IF EXISTS `' . str_replace( '`', '', (string) $t ) . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', (string) $t ) );
 		}
 
 		foreach ( $owned['options'] as $name ) {
@@ -55,18 +57,18 @@ if ( ! function_exists( 'emblem_studio_uninstall_site' ) ) {
 			$patterns[] = $wpdb->esc_like( '_transient_timeout_' . $p ) . '%';
 		}
 		foreach ( $patterns as $pattern ) {
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $pattern ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s', $wpdb->options, $pattern ) );
 		}
 		wp_cache_flush();
 	}
 }
 
 if ( is_multisite() ) {
-	foreach ( get_sites( [ 'fields' => 'ids', 'number' => 0 ] ) as $es_site_id ) {
-		switch_to_blog( (int) $es_site_id );
-		emblem_studio_uninstall_site( $es_owned );
+	foreach ( get_sites( [ 'fields' => 'ids', 'number' => 0 ] ) as $emblem_studio_site_id ) {
+		switch_to_blog( (int) $emblem_studio_site_id );
+		emblem_studio_uninstall_site( $emblem_studio_owned );
 		restore_current_blog();
 	}
 } else {
-	emblem_studio_uninstall_site( $es_owned );
+	emblem_studio_uninstall_site( $emblem_studio_owned );
 }

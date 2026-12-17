@@ -3,11 +3,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom tables; the object cache does not cover them.
+
 class Emblem_Studio_Event_Recorder {
 
 	public static function record( int $form_id, string $event_type, ?int $post_id = null, string $shell = 'inline', ?string $click_target = null, ?string $variant = null, ?int $lead_id = null, ?string $step = null, ?string $source = null ): bool {
 		$step    = $event_type === 'dropoff' ? self::clean_step( $step ) : '';
-		$source  = Emblem_Studio_Visit_Source::event_channel( $source ?? ( isset( $_POST['src'] ) ? (string) wp_unslash( $_POST['src'] ) : null ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor beacon, no nonce by design (page caching would serve stale ones). Guarded by the per-IP rate-limit buckets, the bot filter and the excluded-IP list in Emblem_Studio_Ajax before any event is recorded.
+		$source  = Emblem_Studio_Visit_Source::event_channel( $source ?? ( isset( $_POST['src'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['src'] ) ) : null ) );
 		$context = [ 'form_id' => $form_id, 'event_type' => $event_type, 'lead_id' => $lead_id ];
 		if ( Emblem_Studio_Measurement::policy( $context ) === 'strict' ) {
 			return Emblem_Studio_Measurement::authorized_write( $context, static function ( array $decision ) use ( $form_id, $event_type, $post_id, $shell, $variant, $lead_id, $step, $source ): bool {
@@ -56,11 +59,12 @@ class Emblem_Studio_Event_Recorder {
 				$row['variant'] = $v;
 			}
 		}
-		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		if ( $ua !== '' ) {
 			$row['ua'] = mb_substr( $ua, 0, 255 );
 		}
-		$vid = isset( $_POST['vid'] ) ? preg_replace( '/[^a-zA-Z0-9-]/', '', (string) $_POST['vid'] ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor beacon, no nonce by design (page caching would serve stale ones). Guarded by the per-IP rate-limit buckets, the bot filter and the excluded-IP list in Emblem_Studio_Ajax before any event is recorded.
+		$vid = isset( $_POST['vid'] ) ? preg_replace( '/[^a-zA-Z0-9-]/', '', sanitize_text_field( wp_unslash( (string) $_POST['vid'] ) ) ) : '';
 		if ( $vid !== '' ) {
 			$row['visitor'] = mb_substr( $vid, 0, 40 );
 		}
@@ -71,6 +75,14 @@ class Emblem_Studio_Event_Recorder {
 			$row['source'] = $source;
 		}
 		return $wpdb->insert( Emblem_Studio_Install::table( 'events' ), $row ) === 1;
+	}
+
+	public static function add_visitor( int $event_id, string $visitor ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare(
+			"UPDATE %i SET visitor = %s WHERE id = %d AND ( visitor IS NULL OR visitor = '' ) AND measurement_mode = 'legacy'",
+			Emblem_Studio_Install::table( 'events' ), $visitor, $event_id
+		) );
 	}
 
 	public static function clean_step( ?string $step ): string {
@@ -109,21 +121,21 @@ class Emblem_Studio_Event_Recorder {
 	}
 
 	public static function client_ip(): string {
-		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( (string) $_SERVER['REMOTE_ADDR'] ) : '';
+		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) ) : '';
 		$ip     = filter_var( $remote, FILTER_VALIDATE_IP ) ? $remote : '0.0.0.0';
 		if ( ! self::trust_proxy_enabled() && ( $ip === '0.0.0.0' || ( self::is_public_ip( $ip ) && ! self::is_cloudflare_ip( $ip ) ) ) ) {
 			return preg_replace( '/[^0-9a-f:.]/i', '', (string) $ip );
 		}
 
 		$forwarded = ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] )
-			? self::rightmost_public_hop( (string) $_SERVER['HTTP_X_FORWARDED_FOR'], $remote )
+			? self::rightmost_public_hop( sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_X_FORWARDED_FOR'] ) ), $remote )
 			: '';
 		$peer_is_local = $ip !== '0.0.0.0' && ! self::is_public_ip( $ip );
 
 		$via_cloudflare = self::is_cloudflare_ip( $ip )
 			|| ( $peer_is_local && $forwarded !== '' && self::is_cloudflare_ip( $forwarded ) );
 		if ( $via_cloudflare && ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
-			$candidate = trim( (string) $_SERVER['HTTP_CF_CONNECTING_IP'] );
+			$candidate = trim( sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) );
 			if ( filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
 				return preg_replace( '/[^0-9a-f:.]/i', '', $candidate );
 			}
@@ -134,7 +146,7 @@ class Emblem_Studio_Event_Recorder {
 		}
 
 		if ( $peer_is_local && ! empty( $_SERVER['HTTP_X_REAL_IP'] ) ) {
-			$candidate = trim( (string) $_SERVER['HTTP_X_REAL_IP'] );
+			$candidate = trim( sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_X_REAL_IP'] ) ) );
 			if ( filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
 				return preg_replace( '/[^0-9a-f:.]/i', '', $candidate );
 			}
@@ -146,7 +158,7 @@ class Emblem_Studio_Event_Recorder {
 		if ( self::trust_proxy_enabled() ) {
 			return false;
 		}
-		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( (string) $_SERVER['REMOTE_ADDR'] ) : '';
+		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) ) : '';
 		if ( ! filter_var( $remote, FILTER_VALIDATE_IP ) || ! self::is_public_ip( $remote ) || self::is_cloudflare_ip( $remote ) ) {
 			return false;
 		}
@@ -402,7 +414,7 @@ class Emblem_Studio_Event_Recorder {
 	}
 
 	public static function is_bot_request(): bool {
-		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		if ( $ua === '' ) {
 			return true;
 		}
@@ -417,7 +429,7 @@ class Emblem_Studio_Event_Recorder {
 
 	public static function matched_bot_label( ?string $ua = null ): string {
 		if ( $ua === null ) {
-			$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+			$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		}
 		if ( $ua === '' ) {
 			return '(no user-agent)';
@@ -496,11 +508,11 @@ class Emblem_Studio_Event_Recorder {
 		global $wpdb;
 		$t        = Emblem_Studio_Install::table( 'events' );
 		$cutoff   = wp_date( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
-		$form_ids = array_map( 'intval', (array) $wpdb->get_col( "SELECT DISTINCT form_id FROM $t" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$form_ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT form_id FROM %i', $t ) ) );
 		$deleted  = 0;
 		foreach ( $form_ids as $form_id ) {
 			for ( $i = 0; $i < 20; $i++ ) {
-				$n = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM $t WHERE form_id = %d AND event_type IN ('bot_filtered', 'honeypot_blocked') AND created_at < %s LIMIT 5000", $form_id, $cutoff ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$n = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE form_id = %d AND event_type IN ('bot_filtered', 'honeypot_blocked') AND created_at < %s LIMIT 5000", $t, $form_id, $cutoff ) );
 				$deleted += $n;
 				if ( $n < 5000 ) {
 					break;

@@ -2,6 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template included inside a method; these variables are local to it.
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only display filters and post-redirect notice flags; this template changes nothing.
 /** @var array $forms */
 /** @var array $counts */
 /** @var string $filter */
@@ -74,6 +76,7 @@ function emblem_studio_kpi_rate_line( float $cur_rate, float $prior_rate, string
 		</div>
 	</div>
 	<hr class="es-horizon" aria-hidden="true">
+	<?php Emblem_Studio_Consent_Check::render_warning(); ?>
 
 	<?php if ( isset( $_GET['saved'] ) ) : ?>
 		<div class="es-toast" role="status" aria-live="polite"><?php esc_html_e( 'Asset saved', 'emblem-studio-lite' ); ?></div>
@@ -88,7 +91,7 @@ function emblem_studio_kpi_rate_line( float $cur_rate, float $prior_rate, string
 		</p></div>
 	<?php endif; ?>
 	<?php if ( isset( $_GET['import_error'] ) ) :
-		$err = sanitize_key( (string) $_GET['import_error'] );
+		$err = sanitize_key( (string) wp_unslash( $_GET['import_error'] ) );
 		$msg = $err === 'missing_file'
 			? __( 'No file selected for import.', 'emblem-studio-lite' )
 			: ( $err === 'unreadable'

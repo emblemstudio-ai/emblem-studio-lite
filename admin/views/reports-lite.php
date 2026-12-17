@@ -3,6 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template included inside a method; these variables are local to it.
 
 $es_signup_url  = class_exists( 'Emblem_Studio_SaaS_Connector' )
 	?Emblem_Studio_SaaS_Connector::signup_url()

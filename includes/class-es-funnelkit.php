@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads FunnelKit's own custom tables (lists, tags, fields), which have no public API and are not in the object cache; results are memoised per request.
+
 class Emblem_Studio_FunnelKit {
 
 	public const OPT_API_KEY    = 'emblem_studio_fk_api_key';
@@ -13,8 +15,12 @@ class Emblem_Studio_FunnelKit {
 		return class_exists( 'BWFAN_Core' ) || class_exists( 'BWFCRM_Contact' ) || self::has_rest_credentials();
 	}
 
+	public static function rest_fallback_available(): bool {
+		return ! Emblem_Studio_Caps::is_lite();
+	}
+
 	public static function has_rest_credentials(): bool {
-		return get_option( self::OPT_API_KEY ) && get_option( self::OPT_API_SECRET );
+		return self::rest_fallback_available() && get_option( self::OPT_API_KEY ) && get_option( self::OPT_API_SECRET );
 	}
 
 	public static function detection_status(): array {

@@ -20,6 +20,7 @@ class Emblem_Studio_Preset_Ajax {
 	}
 
 	private function posted_where(): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only called after authorize() checked the es_preset_ajax nonce and manage_options. The JSON is validated field by field in Display_Rules::sanitize_where().
 		$raw = isset( $_POST['rules'] ) ? json_decode( wp_unslash( (string) $_POST['rules'] ), true ) : [];
 		return Emblem_Studio_Display_Rules::sanitize_where( is_array( $raw ) ? $raw : [] );
 	}
@@ -38,7 +39,7 @@ class Emblem_Studio_Preset_Ajax {
 
 	public function save_as(): void {
 		$this->authorize();
-		$name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['name'] ) ) : '';
+		$name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['name'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- authorize() checked the es_preset_ajax nonce and manage_options first.
 		if ( $name === '' ) {
 			wp_send_json_error( [ 'message' => 'Name required' ], 422 );
 		}
@@ -60,11 +61,11 @@ class Emblem_Studio_Preset_Ajax {
 
 	public function update(): void {
 		$this->authorize();
-		$id = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0;
+		$id = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- authorize() checked the es_preset_ajax nonce and manage_options first.
 		if ( ! $id || ! Emblem_Studio_Preset_Repo::find( $id ) ) {
 			wp_send_json_error( [ 'message' => 'Not found' ], 404 );
 		}
-		$name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['name'] ) ) : '';
+		$name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['name'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- authorize() checked the es_preset_ajax nonce and manage_options first.
 		if ( $name === '' ) {
 			wp_send_json_error( [ 'message' => 'Name required' ], 422 );
 		}
@@ -77,7 +78,7 @@ class Emblem_Studio_Preset_Ajax {
 
 	public function delete(): void {
 		$this->authorize();
-		$id = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0;
+		$id = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- authorize() checked the es_preset_ajax nonce and manage_options first.
 		if ( ! $id ) {
 			wp_send_json_error( [ 'message' => 'Missing id' ], 422 );
 		}

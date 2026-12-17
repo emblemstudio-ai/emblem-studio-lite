@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads the plugin's own forms table; the result is cached in a transient.
+
 class Emblem_Studio_Click_Tag {
 
 	const META = '_es_source';
@@ -53,15 +55,16 @@ class Emblem_Studio_Click_Tag {
 
 		global $wpdb;
 		$table = Emblem_Studio_Install::table( 'forms' );
-		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE track_purchases = 1 AND trashed_at IS NULL" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE track_purchases = 1 AND trashed_at IS NULL', $table ) );
 		set_transient( 'emblem_studio_buy_assets', $count > 0 ? '1' : '0', 5 * MINUTE_IN_SECONDS );
 
 		return $count > 0;
 	}
 	public static function from_request(): string {
-		$raw = $_REQUEST['es_source'] ?? ''; // phpcs:ignore WordPress.Security.NonceVerification
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only attribution tag sent with a shop request; it changes nothing by itself and clean() allow-lists its characters.
+		$raw = isset( $_REQUEST['es_source'] ) && is_string( $_REQUEST['es_source'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['es_source'] ) ) : '';
 
-		return is_string( $raw ) ? self::clean( wp_unslash( $raw ) ) : '';
+		return self::clean( $raw );
 	}
 
 	public static function clean( string $tag ): string {

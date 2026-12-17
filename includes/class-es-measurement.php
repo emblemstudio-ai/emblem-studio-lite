@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and locks rows in the plugin's own leads and events tables inside a transaction; the object cache does not cover them.
+
 final class Emblem_Studio_Measurement {
 	public const API_VERSION = 1;
 	private static bool $authorizing = false;

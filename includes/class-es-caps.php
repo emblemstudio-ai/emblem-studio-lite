@@ -9,6 +9,7 @@ class Emblem_Studio_Caps {
 		'full' => [
 			'ab'               => true,
 			'webhooks'         => true,
+			'klaviyo'          => true,
 			'linked_forms'     => true,
 			'revisions'        => true,
 			'auto_shells'      => true,
@@ -21,6 +22,7 @@ class Emblem_Studio_Caps {
 		'lite' => [
 			'ab'               => false,
 			'webhooks'         => false,
+			'klaviyo'          => false,
 			'linked_forms'     => false,
 			'revisions'        => false,
 			'auto_shells'      => false,

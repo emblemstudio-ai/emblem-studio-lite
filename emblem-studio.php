@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Emblem Studio Lite
  * Description:       On-site forms, popups and ribbons that convert — hand-authored HTML/CSS, with FunnelKit Automations integration.
- * Version:           1.4.19-beta
+ * Version:           1.4.30-beta
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Plugin URI:        https://emblemstudio.ai/
@@ -29,8 +29,8 @@ if ( defined( 'EMBLEM_STUDIO_VERSION' ) ) {
 	return;
 }
 
-define( 'EMBLEM_STUDIO_VERSION', '1.4.19-beta' );
-define( 'EMBLEM_STUDIO_DB_VERSION', '52' );
+define( 'EMBLEM_STUDIO_VERSION', '1.4.30-beta' );
+define( 'EMBLEM_STUDIO_DB_VERSION', '54' );
 define( 'EMBLEM_STUDIO_FILE', __FILE__ );
 define( 'EMBLEM_STUDIO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'EMBLEM_STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -57,6 +57,8 @@ require_once EMBLEM_STUDIO_PATH . 'includes/class-es-consent-log.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-templates.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-visit-source.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-event-recorder.php';
+require_once EMBLEM_STUDIO_PATH . 'includes/class-es-event-receipt.php';
+require_once EMBLEM_STUDIO_PATH . 'includes/class-es-consent-check.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-rate-limit.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-form-stamp.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-funnelkit-upsert.php';
@@ -96,6 +98,11 @@ if ( Emblem_Studio_Caps::has( 'ab' ) ) {
 if ( Emblem_Studio_Caps::has( 'webhooks' ) ) {
 	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-webhooks.php';
 }
+if ( Emblem_Studio_Caps::has( 'klaviyo' ) ) {
+	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo.php';
+	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo-delivery.php';
+	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo-admin.php';
+}
 if ( Emblem_Studio_Caps::has( 'linked_forms' ) ) {
 	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-connections.php';
 }
@@ -113,9 +120,6 @@ if ( is_admin() ) {
 	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-asset-checks.php';
 }
 
-add_action( 'init', static function (): void {
-	load_plugin_textdomain( 'emblem-studio-lite', false, dirname( plugin_basename( EMBLEM_STUDIO_FILE ) ) . '/languages' );
-} );
 
 register_activation_hook( __FILE__, [ 'Emblem_Studio_Install', 'activate' ] );
 register_deactivation_hook( __FILE__, [ 'Emblem_Studio_Install', 'deactivate' ] );

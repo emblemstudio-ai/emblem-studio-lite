@@ -3,9 +3,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own purchases and leads tables; the object cache does not cover them.
+
 class Emblem_Studio_Purchases {
 
-	const HOOK_READY = 'es_purchases_ready';
+	const HOOK_READY = 'emblem_studio_purchases_ready';
 
 	const MAX_WINDOW_DAYS = 30;
 
@@ -104,7 +106,7 @@ class Emblem_Studio_Purchases {
 
 		global $wpdb;
 		$table    = Emblem_Studio_Install::table( 'purchases' );
-		$existing = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE order_id = %d", $order->get_id() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$existing = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE order_id = %d', $table, $order->get_id() ) );
 		if ( $existing ) {
 			$wpdb->update( $table, $row, [ 'id' => (int) $existing ] );
 		} else {
@@ -118,7 +120,7 @@ class Emblem_Studio_Purchases {
 	}
 
 	public static function fire_ready(): void {
-		do_action( self::HOOK_READY );
+		do_action( self::HOOK_READY ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hook name is the class constant, which starts with emblem_studio_.
 	}
 
 	public static function touches( WC_Order $order ): array {
@@ -173,13 +175,13 @@ class Emblem_Studio_Purchases {
 		$before      = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $paid_ts ) );
 		$table       = Emblem_Studio_Install::table( 'leads' );
 		$placeholder = implode( ',', array_fill( 0, count( $emails ), '%s' ) );
-		$args        = array_merge( $emails, [ $oldest, $before ] );
+		$args        = array_merge( [ $table ], $emails, [ $oldest, $before ] );
 
-		$sql = "SELECT id, saas_lead_id, created_at FROM {$table}
+		$sql = "SELECT id, saas_lead_id, created_at FROM %i
 			WHERE email IN ({$placeholder}) AND is_bot = 0 AND created_at >= %s AND created_at <= %s
 			ORDER BY created_at DESC LIMIT 20";
 
-		return (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql is a fixed string whose only interpolation is $placeholder, a list of %s placeholders built with array_fill(), one per email; the table goes in through %i.
 	}
 
 	private static function normalize( string $email ): string {
@@ -214,7 +216,7 @@ class Emblem_Studio_Purchases {
 	public static function pending( int $limit = 200 ): array {
 		global $wpdb;
 		$table = Emblem_Studio_Install::table( 'purchases' );
-		$rows  = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE needs_push = 1 ORDER BY id ASC LIMIT %d", max( 1, $limit ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows  = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE needs_push = 1 ORDER BY id ASC LIMIT %d', $table, max( 1, $limit ) ) );
 
 		return array_map( [ __CLASS__, 'shape' ], $rows );
 	}
@@ -253,14 +255,14 @@ class Emblem_Studio_Purchases {
 		global $wpdb;
 		$table = Emblem_Studio_Install::table( 'purchases' );
 		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET needs_push = 0 WHERE id IN ({$in})", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET needs_push = 0 WHERE id IN ({$in})", array_merge( [ $table ], $ids ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in is a list of %d placeholders built with array_fill(), one per id.
 	}
 
 	public static function for_lead( int $lead_id ) {
 		global $wpdb;
 		$table = Emblem_Studio_Install::table( 'purchases' );
 		$like  = '%' . $wpdb->esc_like( '"wp_lead_id":' . $lead_id . ',' ) . '%';
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE touches LIKE %s ORDER BY ordered_at DESC", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE touches LIKE %s ORDER BY ordered_at DESC', $table, $like ) );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) { return new WP_Error( 'es_purchase_read_failed', __( 'Purchase data could not be read. Export completeness cannot be confirmed.', 'emblem-studio-lite' ) ); }
 
 		$out = [];
@@ -285,7 +287,7 @@ class Emblem_Studio_Purchases {
 		global $wpdb;
 		$table   = Emblem_Studio_Install::table( 'purchases' );
 		$like    = '%' . $wpdb->esc_like( '"wp_lead_id":' . $lead_id . ',' ) . '%';
-		$rows    = $wpdb->get_results( $wpdb->prepare( "SELECT id, order_id, touches FROM {$table} WHERE touches LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows    = $wpdb->get_results( $wpdb->prepare( 'SELECT id, order_id, touches FROM %i WHERE touches LIKE %s', $table, $like ) );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) { return false; }
 		$removed = 0;
 
@@ -312,7 +314,7 @@ class Emblem_Studio_Purchases {
 		}
 
 		if ( $notify && $removed > 0 ) {
-			do_action( self::HOOK_READY );
+			do_action( self::HOOK_READY ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hook name is the class constant, which starts with emblem_studio_.
 		}
 
 		return $removed;

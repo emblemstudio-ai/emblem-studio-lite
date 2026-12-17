@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom tables; the object cache does not cover them.
+
 class Emblem_Studio_Form_Repo {
 
 	const CLOSE_THEMES = [ 'light', 'dark', 'auto' ];
@@ -30,7 +32,7 @@ class Emblem_Studio_Form_Repo {
 			$wpdb->dbname,
 			$t
 		) );
-		$after_max = ( (int) $wpdb->get_var( "SELECT MAX(id) FROM $t" ) ) + 1; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$after_max = ( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i', $t ) ) ) + 1;
 		return max( (int) $ai, $after_max );
 	}
 
@@ -82,7 +84,7 @@ class Emblem_Studio_Form_Repo {
 		global $wpdb;
 		$t = self::table();
 		self::reconcile_statuses();
-		$row = $wpdb->get_row(
+		$row = $wpdb->get_row( $wpdb->prepare(
 			"SELECT
 				SUM(CASE WHEN trashed_at IS NULL AND archived_at IS NULL THEN 1 ELSE 0 END)                              AS all_count,
 				SUM(CASE WHEN trashed_at IS NULL AND archived_at IS NULL AND status = 'active'    THEN 1 ELSE 0 END)     AS active_count,
@@ -91,8 +93,9 @@ class Emblem_Studio_Form_Repo {
 				SUM(CASE WHEN trashed_at IS NULL AND archived_at IS NULL AND status = 'expired'   THEN 1 ELSE 0 END)     AS expired_count,
 				SUM(CASE WHEN trashed_at IS NULL AND archived_at IS NOT NULL THEN 1 ELSE 0 END)                         AS archived_count,
 				SUM(CASE WHEN trashed_at IS NOT NULL THEN 1 ELSE 0 END)                                                 AS trash_count
-			FROM $t"
-		);
+			FROM %i",
+			$t
+		) );
 		return [
 			'all'       => (int) ( $row->all_count       ?? 0 ),
 			'active'    => (int) ( $row->active_count    ?? 0 ),
@@ -107,7 +110,7 @@ class Emblem_Studio_Form_Repo {
 	public static function find( int $id ): ?object {
 		global $wpdb;
 		$t = self::table();
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t WHERE id = %d", $id ) );
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $t, $id ) );
 		return $row ?: null;
 	}
 
@@ -263,6 +266,7 @@ class Emblem_Studio_Form_Repo {
 			$row['webhooks'] = $clean ? wp_json_encode( $clean ) : null;
 		}
 
+
 		if ( array_key_exists( 'connections', $data ) && class_exists( 'Emblem_Studio_Connections' ) ) {
 			$clean = Emblem_Studio_Connections::sanitize( is_array( $data['connections'] ) ? $data['connections'] : [] );
 			$row['connections'] = Emblem_Studio_Connections::is_active( $clean ) ? wp_json_encode( $clean ) : null;
@@ -342,7 +346,7 @@ class Emblem_Studio_Form_Repo {
 		}
 
 		$row['created_at']    = $now;
-		$max_order            = (int) $wpdb->get_var( "SELECT MAX(display_order) FROM $t" );
+		$max_order            = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(display_order) FROM %i', $t ) );
 		$row['display_order'] = $max_order + 1;
 		$wpdb->insert( $t, $row );
 		$new_id = (int) $wpdb->insert_id;
@@ -873,12 +877,13 @@ class Emblem_Studio_Form_Repo {
 		global $wpdb;
 		$t = self::table();
 
-		$rows = $wpdb->get_results(
-			"SELECT id, status, enabled, trashed_at, archived_at, active_from, active_until FROM $t
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT id, status, enabled, trashed_at, archived_at, active_from, active_until FROM %i
 			 WHERE trashed_at IS NULL
 			   AND archived_at IS NULL
-			   AND ( active_from IS NOT NULL OR active_until IS NOT NULL OR status IN ('scheduled','expired') )"
-		);
+			   AND ( active_from IS NOT NULL OR active_until IS NOT NULL OR status IN ('scheduled','expired') )",
+			$t
+		) );
 		if ( ! $rows ) {
 			return 0;
 		}
@@ -999,7 +1004,7 @@ class Emblem_Studio_Form_Repo {
 		$slug    = $base;
 		$i       = 2;
 		$ignore  = $ignore_id ?: 0;
-		while ( $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE slug = %s AND id <> %d", $slug, $ignore ) ) ) {
+		while ( $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE slug = %s AND id <> %d', $t, $slug, $ignore ) ) ) {
 			$slug = $base . '-' . $i;
 			$i++;
 		}

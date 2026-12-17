@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom tables; the object cache does not cover them.
+
 class Emblem_Studio_Form_Revisions {
 
 	private const KEEP_PER_FORM = 50;
@@ -89,6 +91,7 @@ class Emblem_Studio_Form_Revisions {
 		if ( empty( $ids ) ) {
 			return 0;
 		}
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- one %d per id, built from count( $ids ).
 		return (int) $wpdb->query( $wpdb->prepare(
 			'DELETE FROM %i WHERE id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')',
 			self::table(),

@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom tables; the object cache does not cover them.
+
 class Emblem_Studio_Preset_Repo {
 
 	public static function table(): string {
@@ -11,14 +13,12 @@ class Emblem_Studio_Preset_Repo {
 
 	public static function all(): array {
 		global $wpdb;
-		$t = self::table();
-		return $wpdb->get_results( "SELECT * FROM $t ORDER BY name ASC" );
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY name ASC', self::table() ) );
 	}
 
 	public static function find( int $id ): ?object {
 		global $wpdb;
-		$t   = self::table();
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t WHERE id = %d", $id ) );
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table(), $id ) );
 		return $row ?: null;
 	}
 

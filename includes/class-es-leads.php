@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom tables; the object cache does not cover them.
+
 class Emblem_Studio_Leads {
 
 	public const PER_PAGE = 20;
@@ -88,6 +90,7 @@ class Emblem_Studio_Leads {
 		$f['kind'] = 'all';
 		$where = self::build_where( $f );
 		$where_sql = $where['sql'];
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where_sql is fixed fragments from build_where() with %d/%s placeholders; every value is in its args.
 		$row = $wpdb->get_row( $wpdb->prepare(
 			"SELECT
 			SUM(CASE WHEN l.is_bot = 0 THEN 1 ELSE 0 END) AS humans,
@@ -96,6 +99,7 @@ class Emblem_Studio_Leads {
 			FROM %i l $where_sql",
 			array_merge( [ $leads ], $where['args'] )
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		return [
 			'humans' => (int) ( $row->humans ?? 0 ),
 			'bots'   => (int) ( $row->bots ?? 0 ),
@@ -119,6 +123,7 @@ class Emblem_Studio_Leads {
 		$where = self::build_where( $filters );
 		$where_sql = $where['sql'];
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where_sql is fixed fragments from build_where() with %d/%s placeholders; every value is in its args. The args array matches them at runtime.
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i l $where_sql", array_merge( [ $leads ], $where['args'] ) ) );
 
 		$args = array_merge( [ $leads, $forms ], $where['args'], [ self::PER_PAGE, $offset ] );
@@ -135,6 +140,7 @@ class Emblem_Studio_Leads {
 			LIMIT %d OFFSET %d",
 			$args
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		return [ 'rows' => $rows ?: [], 'total' => $total ];
 	}
@@ -147,11 +153,12 @@ class Emblem_Studio_Leads {
 		global $wpdb;
 		$ids = array_map( static fn( object $f ): int => (int) $f->id, $forms );
 		$in  = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in is a placeholder list.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in is one %d per id, built just above.
 		$with_leads = $wpdb->get_col( $wpdb->prepare(
 			"SELECT DISTINCT form_id FROM %i WHERE form_id IN ($in)",
 			array_merge( [ Emblem_Studio_Install::table( 'leads' ) ], $ids )
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$with_leads = array_flip( array_map( 'intval', $with_leads ?: [] ) );
 
 		return array_values( array_filter(
@@ -245,14 +252,25 @@ class Emblem_Studio_Leads {
 			$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT id, form_id FROM %i WHERE id = %d', Emblem_Studio_Install::table( 'leads' ), $id ) );
 			$events = Emblem_Studio_Measurement::events_for_lead( $id );
 			if ( ! $lead || is_wp_error( $events ) || $events !== [] || Emblem_Studio_Measurement::policy( [ 'form_id' => (int) $lead->form_id, 'event_type' => 'privacy', 'lead_id' => $id ] ) !== 'legacy' ) { return false; }
-			return $wpdb->delete( Emblem_Studio_Install::table( 'leads' ), [ 'id' => $id ], [ '%d' ] ) === 1;
+			$gone = $wpdb->delete( Emblem_Studio_Install::table( 'leads' ), [ 'id' => $id ], [ '%d' ] ) === 1;
+			if ( $gone ) {
+				self::forget_deliveries( $id );
+			}
+			return $gone;
 		}
 		return Emblem_Studio_Measurement_Transaction::run( static function () use ( $id ): bool {
 			global $wpdb;
 			$lead = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d FOR UPDATE', Emblem_Studio_Install::table( 'leads' ), $id ) );
 			if ( ! $lead || Emblem_Studio_Measurement::erase_for_lead( $id ) === false ) { return false; }
-			return $wpdb->delete( Emblem_Studio_Install::table( 'leads' ), [ 'id' => $id ], [ '%d' ] ) === 1;
+			$gone = $wpdb->delete( Emblem_Studio_Install::table( 'leads' ), [ 'id' => $id ], [ '%d' ] ) === 1;
+			if ( $gone ) {
+				self::forget_deliveries( $id );
+			}
+			return $gone;
 		} ) === true;
+	}
+
+	private static function forget_deliveries( int $id ): void {
 	}
 
 	public static function delete_by_saas_id( int $saas_lead_id ): bool {
@@ -265,7 +283,7 @@ class Emblem_Studio_Leads {
 		global $wpdb;
 		$leads_table = Emblem_Studio_Install::table( 'leads' );
 
-		$lead = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $leads_table WHERE id = %d", $lead_id ) );
+		$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $leads_table, $lead_id ) );
 		if ( ! $lead ) {
 			return [ 'ok' => false, 'message' => __( 'Lead not found.', 'emblem-studio-lite' ) ];
 		}
@@ -277,12 +295,16 @@ class Emblem_Studio_Leads {
 
 		$events_table = Emblem_Studio_Install::table( 'events' );
 		$hp_event_id  = $wpdb->get_var( $wpdb->prepare(
-			"SELECT id FROM $events_table WHERE form_id = %d AND event_type = 'honeypot_blocked' AND created_at = %s LIMIT 1",
+			"SELECT id FROM %i WHERE form_id = %d AND event_type = 'honeypot_blocked' AND created_at = %s LIMIT 1",
+			$events_table,
 			(int) $lead->form_id,
 			$lead->created_at
 		) );
 		if ( $hp_event_id ) {
-			$wpdb->update( $events_table, [ 'event_type' => 'conversion' ], [ 'id' => (int) $hp_event_id ] );
+			$flip = static function () use ( $wpdb, $events_table, $hp_event_id ) {
+				return $wpdb->update( $events_table, [ 'event_type' => 'conversion' ], [ 'id' => (int) $hp_event_id ] );
+			};
+			class_exists( 'Emblem_Studio_Stats_Summary' ) ? Emblem_Studio_Stats_Summary::change_event( (int) $hp_event_id, $flip ) : $flip();
 
 			if ( class_exists( 'Emblem_Studio_AB' ) ) {
 				Emblem_Studio_AB::auto_winner_check( (int) $lead->form_id );
@@ -293,14 +315,15 @@ class Emblem_Studio_Leads {
 			return [ 'ok' => true, 'message' => null ];
 		}
 
-		return self::push_to_connections( $lead );
+		$pushed = self::push_to_connections( $lead );
+		return $pushed;
 	}
 
 	public static function retry_push( int $lead_id ): array {
 		global $wpdb;
 		$leads_table = Emblem_Studio_Install::table( 'leads' );
 
-		$lead = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $leads_table WHERE id = %d", $lead_id ) );
+		$lead = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $leads_table, $lead_id ) );
 		if ( ! $lead ) {
 			return [ 'ok' => false, 'message' => __( 'Lead not found.', 'emblem-studio-lite' ) ];
 		}
@@ -433,7 +456,7 @@ class Emblem_Studio_Leads {
 		global $wpdb;
 		$t = Emblem_Studio_Install::table( 'leads' );
 		$normalized = strtolower( trim( $email ) );
-		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $t WHERE email = %s ORDER BY id DESC", $normalized ) );
+		return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE email = %s ORDER BY id DESC', $t, $normalized ) );
 	}
 
 	public static function stream_csv( $filters = null ): void {
@@ -464,10 +487,12 @@ class Emblem_Studio_Leads {
 		$forms = Emblem_Studio_Install::table( 'forms' );
 		$sql   = $where['sql'] !== '' ? $where['sql'] . ' AND l.id < %d' : 'WHERE l.id < %d';
 		$args  = array_merge( $where['args'], [ $before_id ] );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $columns is one of two fixed column lists in this class; $sql is fixed fragments from build_where() with placeholders, values in $args.
 		return (array) $wpdb->get_results(
-			$wpdb->prepare( "SELECT $columns FROM $leads l LEFT JOIN $forms f ON f.id = l.form_id $sql ORDER BY l.id DESC LIMIT %d", array_merge( $args, [ self::CSV_BATCH ] ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->prepare( "SELECT $columns FROM %i l LEFT JOIN %i f ON f.id = l.form_id $sql ORDER BY l.id DESC LIMIT %d", array_merge( [ $leads, $forms ], $args, [ self::CSV_BATCH ] ) ),
 			ARRAY_A
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
 	}
 
 	public static function write_csv( $out, array $where ): void {
@@ -581,7 +606,7 @@ class Emblem_Studio_Leads {
 		$cutoff  = wp_date( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
 		$deleted = 0;
 		for ( $i = 0; $i < 50; $i++ ) {
-			$n = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM $t WHERE is_bot = 1 AND created_at < %s LIMIT 5000", $cutoff ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$n = (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE is_bot = 1 AND created_at < %s LIMIT 5000', $t, $cutoff ) );
 			$deleted += $n;
 			if ( $n < 5000 ) {
 				break;

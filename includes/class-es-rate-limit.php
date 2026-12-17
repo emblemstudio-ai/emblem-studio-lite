@@ -2,6 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own counter table; it is the fallback for sites without an object cache, so caching it would defeat its purpose.
+
 final class Emblem_Studio_Rate_Limit {
 
 	private const CACHE_GROUP = 'emblem_studio_rate_limit';
@@ -42,8 +44,9 @@ final class Emblem_Studio_Rate_Limit {
 		global $wpdb;
 		$t  = self::table();
 		$ok = $wpdb->query( $wpdb->prepare(
-			"INSERT INTO $t (bucket, window_start, hits) VALUES (%s, %d, 1)
-			 ON DUPLICATE KEY UPDATE hits = IF(window_start = %d, hits + 1, 1), window_start = %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			'INSERT INTO %i (bucket, window_start, hits) VALUES (%s, %d, 1)
+			 ON DUPLICATE KEY UPDATE hits = IF(window_start = %d, hits + 1, 1), window_start = %d',
+			$t,
 			$bucket,
 			$start,
 			$start,
@@ -52,7 +55,7 @@ final class Emblem_Studio_Rate_Limit {
 		if ( $ok === false ) {
 			return null;
 		}
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT hits FROM $t WHERE bucket = %s", $bucket ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT hits FROM %i WHERE bucket = %s', $t, $bucket ) );
 	}
 
 	public static function claim_once( string $key, int $ttl ): bool {
@@ -66,8 +69,9 @@ final class Emblem_Studio_Rate_Limit {
 		global $wpdb;
 		$t  = self::table();
 		$ok = $wpdb->query( $wpdb->prepare(
-			"INSERT INTO $t (bucket, window_start, hits) VALUES (%s, %d, 1)
-			 ON DUPLICATE KEY UPDATE hits = IF(window_start < %d, 1, hits + 1), window_start = IF(window_start < %d, %d, window_start)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			'INSERT INTO %i (bucket, window_start, hits) VALUES (%s, %d, 1)
+			 ON DUPLICATE KEY UPDATE hits = IF(window_start < %d, 1, hits + 1), window_start = IF(window_start < %d, %d, window_start)',
+			$t,
 			$bucket,
 			$now + $ttl,
 			$now,
@@ -77,12 +81,12 @@ final class Emblem_Studio_Rate_Limit {
 		if ( $ok === false ) {
 			return true;
 		}
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT hits FROM $t WHERE bucket = %s", $bucket ) ) === 1; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT hits FROM %i WHERE bucket = %s', $t, $bucket ) ) === 1;
 	}
 
 	public static function purge_stale(): int {
 		global $wpdb;
 		$t = self::table();
-		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM $t WHERE window_start < %d", time() - self::STALE_AFTER ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE window_start < %d', $t, time() - self::STALE_AFTER ) );
 	}
 }

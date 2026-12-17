@@ -2,9 +2,11 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template included inside a method; these variables are local to it.
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only display filters and post-redirect notice flags; this template changes nothing.
 
 $forms   = Emblem_Studio_Leads::lead_capable_forms( Emblem_Studio_Form_Repo::all() );
-$filters = Emblem_Studio_Leads::parse_filters( $_GET );
+$filters = Emblem_Studio_Leads::parse_filters( wp_unslash( $_GET ) );
 $paged   = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
 
 $result = Emblem_Studio_Leads::paginated( $paged, $filters );
@@ -13,6 +15,8 @@ $total  = $result['total'];
 $pages  = max( 1, (int) ceil( $total / Emblem_Studio_Leads::PER_PAGE ) );
 
 $consents = Emblem_Studio_Consent_Log::for_leads( array_map( 'intval', wp_list_pluck( (array) $rows, 'id' ) ) );
+$es_klaviyo_rows = [];
+$es_delete_note  = __( 'Delete this lead from Emblem Studio? The record of what they agreed to is kept. If this person asked to have their data deleted, use Tools > Erase Personal Data instead. The FunnelKit contact is not affected.', 'emblem-studio-lite' );
 
 $counts = Emblem_Studio_Leads::counts_by_kind( $filters );
 
@@ -257,7 +261,7 @@ $status_labels = [
 						<button type="button" class="es-lead-toggle" aria-expanded="false" aria-controls="es-lead-detail-<?php echo (int) $r->id; ?>"><?php esc_html_e( 'View', 'emblem-studio-lite' ); ?></button>
 						<br>
 						<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=es_delete_lead&id=' . (int) $r->id ), 'es_delete_lead_' . (int) $r->id ) ); ?>"
-						   onclick="return confirm('<?php esc_attr_e( 'Delete this lead from Emblem Studio? The record of what they agreed to is kept. If this person asked to have their data deleted, use Tools > Erase Personal Data instead. The FunnelKit contact is not affected.', 'emblem-studio-lite' ); ?>');"
+						   onclick="return confirm('<?php echo esc_js( $es_delete_note ); ?>');"
 						   style="color:var(--es-danger,#b32d2e);"><?php esc_html_e( 'Delete', 'emblem-studio-lite' ); ?></a>
 					</td>
 				</tr>

@@ -37,10 +37,10 @@ class Emblem_Studio_Preview {
 		}
 
 		if ( isset( $_POST['preview_html'] ) ) {
-			$form->html = Emblem_Studio_HTML_Sanitizer::sanitize( (string) wp_unslash( $_POST['preview_html'] ) );
+			$form->html = Emblem_Studio_HTML_Sanitizer::sanitize( (string) wp_unslash( $_POST['preview_html'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Emblem_Studio_HTML_Sanitizer::sanitize() is the plugin's HTML allow-list; used only for this admin's preview render.
 		}
 		if ( isset( $_POST['preview_css'] ) ) {
-			$form->css = Emblem_Studio_HTML_Sanitizer::sanitize_css( (string) wp_unslash( $_POST['preview_css'] ) );
+			$form->css = Emblem_Studio_HTML_Sanitizer::sanitize_css( (string) wp_unslash( $_POST['preview_css'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Emblem_Studio_HTML_Sanitizer::sanitize_css() cleans the CSS; used only for this admin's preview render.
 		}
 		if ( isset( $_POST['preview_success_mode'] ) ) {
 			$mode = sanitize_text_field( wp_unslash( $_POST['preview_success_mode'] ) );
@@ -154,7 +154,7 @@ class Emblem_Studio_Preview {
 <style>html,body{margin:0;padding:0;background:#fff;color:#1d2327;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}<?php echo $position_css . $close_css; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed CSS from position_css() and ribbon_close_assets(), no user input. ?></style>
 </head>
 <body>
-<script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true };</script>
+<script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true, phoneJs: <?php echo wp_json_encode( EMBLEM_STUDIO_URL . 'assets/phone.js?ver=' . EMBLEM_STUDIO_VERSION ); ?> };</script>
 <?php if ( $close_html !== '' ) : ?>
 <div class="esf-preview-ribbon">
 <div class="esf-host" data-esf-id="<?php echo (int) $form_id; ?>" data-esf-success-mode="<?php echo esc_attr( $success_mode ); ?>" data-esf-shadow="<?php echo esc_attr( $use_shadow ); ?>">
@@ -276,7 +276,7 @@ class Emblem_Studio_Preview {
 			$shells_for_js[] = [ 'key' => $t, 'label' => $labels[ $t ] ?? $t ];
 		}
 
-		$requested = isset( $_POST['inspector_shell'] ) ? sanitize_key( (string) wp_unslash( $_POST['inspector_shell'] ) ) : '';
+		$requested = isset( $_POST['inspector_shell'] ) ? sanitize_key( (string) wp_unslash( $_POST['inspector_shell'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- maybe_render() verified the es_preview_{id} nonce before calling this; the value is checked against the asset's shells.
 		$shell     = in_array( $requested, $types, true ) ? $requested : (string) $types[0];
 
 		$cfg       = Emblem_Studio_Form_Repo::get_shell_trigger_config( $form, $shell );
@@ -331,7 +331,7 @@ html, body { margin: 0; padding: 0; background: <?php echo esc_html( $body_bg );
 </style>
 </head>
 <body>
-<script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true };
+<script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true, phoneJs: <?php echo wp_json_encode( EMBLEM_STUDIO_URL . 'assets/phone.js?ver=' . EMBLEM_STUDIO_VERSION ); ?> };
 window.__esInspectorCss = <?php echo wp_json_encode( (string) $form->css ); ?>;
 window.__esInspectorDs = <?php echo wp_json_encode( ( class_exists( 'Emblem_Studio_Design_System' ) && ! empty( $form->use_design_system ) ) ? Emblem_Studio_Design_System::get_css() : '' ); ?>;
 window.__esInspectorShells = <?php echo wp_json_encode( $shells_for_js ); ?>;
@@ -749,7 +749,7 @@ html, body { margin: 0; padding: 0; background: #f1f5f9; color: #1d2327; font-fa
 </style>
 </head>
 <body>
-<script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true };</script>
+<script>window.EmblemStudio = { ajaxUrl: <?php echo wp_json_encode( $ajax_url ); ?>, postId: 0, preview: true, phoneJs: <?php echo wp_json_encode( EMBLEM_STUDIO_URL . 'assets/phone.js?ver=' . EMBLEM_STUDIO_VERSION ); ?> };</script>
 <div class="esf-host" data-esf-id="0" data-esf-type="<?php echo esc_attr( $shell ); ?>" data-esf-success-mode="<?php echo esc_attr( $form['success_mode'] ?? 'inline_state' ); ?>" data-esf-shadow="<?php echo esc_attr( $use_shadow ); ?>" data-esf-track-clicks="0">
 <script type="application/json" class="esf-data"><?php echo wp_json_encode( $payload, self::PAYLOAD_JSON ); ?></script>
 </div>

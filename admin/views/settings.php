@@ -2,6 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template included inside a method; these variables are local to it.
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only display filters and post-redirect notice flags; this template changes nothing.
 
 $status = Emblem_Studio_FunnelKit::detection_status();
 $lists  = Emblem_Studio_FunnelKit::get_lists();
@@ -32,10 +34,12 @@ $logs   = Emblem_Studio_Logger::recent( 50 );
 				<th><?php esc_html_e( 'Contact API (direct)', 'emblem-studio-lite' ); ?></th>
 				<td><?php echo $status['crm_class_present'] ? '✅ ' . esc_html__( 'Available (preferred)', 'emblem-studio-lite' ) : '— ' . esc_html__( 'Not available', 'emblem-studio-lite' ); ?></td>
 			</tr>
+			<?php if ( Emblem_Studio_FunnelKit::rest_fallback_available() ) : ?>
 			<tr>
 				<th><?php esc_html_e( 'REST credentials', 'emblem-studio-lite' ); ?></th>
 				<td><?php echo $status['rest_configured'] ? '✅ ' . esc_html__( 'Configured', 'emblem-studio-lite' ) : '— ' . esc_html__( 'Not configured (only needed if direct is unavailable)', 'emblem-studio-lite' ); ?></td>
 			</tr>
+			<?php endif; ?>
 			<tr>
 				<th><?php esc_html_e( 'Lists detected', 'emblem-studio-lite' ); ?></th>
 				<td><?php echo count( $lists ) ? esc_html( count( $lists ) . ' ' . _n( 'list', 'lists', count( $lists ), 'emblem-studio-lite' ) ) : esc_html__( 'None — create one in FunnelKit → Contacts → Lists', 'emblem-studio-lite' ); ?></td>
@@ -43,14 +47,17 @@ $logs   = Emblem_Studio_Logger::recent( 50 );
 		</tbody>
 	</table>
 
+	<?php if ( Emblem_Studio_FunnelKit::rest_fallback_available() ) : ?>
 	<h2><?php esc_html_e( 'REST credentials (optional)', 'emblem-studio-lite' ); ?></h2>
 	<p class="description">
 		<?php esc_html_e( 'Only needed if the direct PHP integration fails. Generate a key/secret in FunnelKit → Settings → REST API.', 'emblem-studio-lite' ); ?>
 	</p>
+	<?php endif; ?>
 	<form method="post" data-es-leave-guard action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<?php wp_nonce_field( 'es_save_settings' ); ?>
 		<input type="hidden" name="action" value="es_save_settings">
 
+		<?php if ( Emblem_Studio_FunnelKit::rest_fallback_available() ) : ?>
 		<table class="form-table" role="presentation">
 			<tr>
 				<th><label for="es-fk-key"><?php esc_html_e( 'API Key', 'emblem-studio-lite' ); ?></label></th>
@@ -67,6 +74,7 @@ $logs   = Emblem_Studio_Logger::recent( 50 );
 				</td>
 			</tr>
 		</table>
+		<?php endif; ?>
 
 		<h2 style="margin-top:2em;"><?php esc_html_e( 'Stats integrity', 'emblem-studio-lite' ); ?></h2>
 		<table class="form-table" role="presentation">
@@ -77,9 +85,7 @@ $logs   = Emblem_Studio_Logger::recent( 50 );
 						<?php esc_html_e( 'Always on. Page-view / view / trigger-view events from bot user-agents (Googlebot, GPTBot, ClaudeBot, PerplexityBot, headless browsers, semrush, ahrefs, etc.) are never counted as visitors — they are recorded separately under "Bots filtered" so they can\'t pollute your metrics, while you can still see how much traffic they account for.', 'emblem-studio-lite' ); ?>
 					</p>
 					<?php
-					global $wpdb;
-					$events_table = Emblem_Studio_Install::table( 'events' );
-					$bot_total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $events_table WHERE event_type = 'bot_filtered'" );
+					$bot_total = (int) Emblem_Studio_Reports::bot_breakdown( null )['total'];
 					if ( $bot_total > 0 ) :
 					?>
 						<p style="margin-top:8px; font-size:13px;">
@@ -154,6 +160,7 @@ $logs   = Emblem_Studio_Logger::recent( 50 );
 
 		<?php submit_button( __( 'Save Settings', 'emblem-studio-lite' ) ); ?>
 	</form>
+
 
 	<h2 style="margin-top:2em;"><?php esc_html_e( 'Recent log entries', 'emblem-studio-lite' ); ?></h2>
 	<?php if ( empty( $logs ) ) : ?>

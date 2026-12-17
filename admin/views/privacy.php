@@ -2,6 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template included inside a method; these variables are local to it.
 ?>
 <div class="wrap emblem-studio-wrap">
 	<div class="es-page-header">
@@ -13,18 +14,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 	</div>
 	<hr class="es-horizon" aria-hidden="true">
 
+	<?php
+	if ( ! class_exists( 'Emblem_Studio_SaaS_Connector' ) || ! Emblem_Studio_SaaS_Connector::is_connected() ) {
+		Emblem_Studio_Consent_Check::render_panel();
+	}
+	?>
+
 	<h2><?php esc_html_e( 'The cookie in question', 'emblem-studio-lite' ); ?></h2>
 	<p>
-		<?php esc_html_e( 'Your forms and popups set one cookie worth mentioning: esf_visitor. It\'s a random, anonymous id — no name, no email, no IP — that just tells your stats a new visitor from a returning one. It stays on your site, unless the site is connected to an Emblem Studio account: then it goes there with your stats (see below).', 'emblem-studio-lite' ); ?>
+		<?php esc_html_e( 'Your forms and popups set one cookie worth mentioning: esf_visitor. It\'s a random, anonymous id — no name, no email, no IP — that just tells your stats a new visitor from a returning one. It is set only after a visitor accepts statistics in your cookie banner. It stays on your site, unless the site is connected to an Emblem Studio account: then it goes there with your stats (see below).', 'emblem-studio-lite' ); ?>
 	</p>
 	<p>
 		<?php esc_html_e( '"Already subscribed" memory and our spam trap only start after a visitor has already acted (submitting a form), so neither needs mentioning.', 'emblem-studio-lite' ); ?>
 	</p>
 	<p>
-		<?php esc_html_e( 'One exception: if you\'re running an A/B test on a form, we also set a cookie (esf_ab_<form id>) on page load — same timing as esf_visitor above — to keep a visitor seeing the same version. Worth listing alongside it in your cookie policy if you use A/B testing.', 'emblem-studio-lite' ); ?>
+		<?php esc_html_e( 'One exception: if you\'re running an A/B test on a form, we also set a cookie (esf_ab_<form id>) on page load, before any choice, to keep a visitor seeing the same version. Worth listing alongside it in your cookie policy if you use A/B testing.', 'emblem-studio-lite' ); ?>
 	</p>
 	<p>
-		<?php esc_html_e( 'Not a cookie, but worth listing too: es_src. It is kept in the browser\'s session storage, for this tab only, and is gone when the tab closes. It notes where the visit came from: the kind of source (ad, email, social, search, AI assistant, other site, tagged link, direct), the link\'s campaign tags, the referring site and the first page. It decides which popups show, and it is saved with a sign-up. It holds the name of an ad click marker (such as gclid), never its value.', 'emblem-studio-lite' ); ?>
+		<?php esc_html_e( 'Not a cookie, but worth listing too: es_src. It is kept in the browser\'s session storage, for this tab only, and is gone when the tab closes. It notes where the visit came from: the kind of source (ad, email, social, search, AI assistant, other site, tagged link, direct), the link\'s campaign tags, the referring site and the first page. It is kept only after a visitor accepts; until then it is used on the current page and then forgotten. It decides which popups show, and it is saved with a sign-up. It holds the name of an ad click marker (such as gclid), never its value.', 'emblem-studio-lite' ); ?>
 	</p>
 	<p>
 		<?php esc_html_e( 'It\'s your site and your banner, so the call is yours. We just make sure our code follows whatever your visitors decide.', 'emblem-studio-lite' ); ?>
@@ -47,12 +54,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	$es_copybox( __( 'es_src — session storage for this tab only, gone when the tab closes. Notes where the visit came from (campaign tags, the referring site, the first page) to choose which forms show and to keep with a sign-up. Never an ad click ID\'s value.', 'emblem-studio-lite' ) );
 	?>
 	<p>
-		<?php esc_html_e( 'Most WordPress banners already speak a shared standard (the WP Consent API) — if yours does, this is handled automatically, nothing else to do.', 'emblem-studio-lite' ); ?>
+		<?php esc_html_e( 'Most WordPress banners already speak a shared standard (the WP Consent API). If yours does, or if you use GDPR Cookie Compliance, this is handled automatically, nothing else to do.', 'emblem-studio-lite' ); ?>
 	</p>
 	<p>
 		<?php esc_html_e( 'If not, paste this one line into your banner\'s "on accept" script instead:', 'emblem-studio-lite' ); ?>
 	</p>
 	<?php $es_copybox( 'EmblemStudio.setAnalyticsConsent(true);' ); ?>
+	<p>
+		<?php esc_html_e( 'And this one where the banner runs a script for someone who says no or changes their mind:', 'emblem-studio-lite' ); ?>
+	</p>
+	<?php $es_copybox( 'EmblemStudio.setAnalyticsConsent(false);' ); ?>
 
 	<h2><?php esc_html_e( 'What is kept, and what leaves your site', 'emblem-studio-lite' ); ?></h2>
 	<ul class="ul-disc">
@@ -67,6 +78,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 	<h2><?php esc_html_e( 'No banner yet?', 'emblem-studio-lite' ); ?></h2>
 	<p>
-		<?php esc_html_e( "Then there's nothing to change — the cookie works exactly as it does today.", 'emblem-studio-lite' ); ?>
+		<?php esc_html_e( 'Then visitors are not counted, because nobody can say yes. Views and sign-ups are still counted. To count visitors, add a cookie banner that asks about statistics.', 'emblem-studio-lite' ); ?>
 	</p>
 </div>

@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads the plugin's own forms table; both results are cached in transients.
+
 class Emblem_Studio_Shortcode {
 
 	private static bool $assets_enqueued = false;
@@ -25,7 +27,7 @@ class Emblem_Studio_Shortcode {
 		$t = Emblem_Studio_Install::table( 'forms' );
 		$ids = get_transient( self::FORM_IDS_TRANSIENT );
 		if ( ! is_array( $ids ) ) {
-			$ids = array_map( 'intval', (array) $wpdb->get_col( "SELECT id FROM $t" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i', $t ) ) );
 			set_transient( self::FORM_IDS_TRANSIENT, $ids, 10 * MINUTE_IN_SECONDS );
 		}
 		if ( self::connected() ) {
@@ -260,6 +262,7 @@ class Emblem_Studio_Shortcode {
 		wp_localize_script( 'emblem-studio-frontend', 'EmblemStudio', [
 			'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 			'postId'  => get_queried_object_id(),
+			'phoneJs' => EMBLEM_STUDIO_URL . 'assets/phone.js?ver=' . EMBLEM_STUDIO_VERSION,
 		] );
 		add_filter( 'script_loader_tag', [ $this, 'mark_script_no_delay' ], 10, 2 );
 	}
@@ -284,7 +287,7 @@ class Emblem_Studio_Shortcode {
 		global $wpdb;
 		$t    = Emblem_Studio_Install::table( 'forms' );
 		$rows = $wpdb->get_col(
-			"SELECT form_types FROM $t WHERE trashed_at IS NULL AND archived_at IS NULL AND status = 'active' AND form_types IS NOT NULL AND form_types <> ''"
+			$wpdb->prepare( "SELECT form_types FROM %i WHERE trashed_at IS NULL AND archived_at IS NULL AND status = 'active' AND form_types IS NOT NULL AND form_types <> ''", $t )
 		);
 		$auto = Emblem_Studio_Form_Repo::auto_shells();
 		$any  = false;

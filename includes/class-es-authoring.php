@@ -56,6 +56,15 @@ HTML
   before it posts and stops on the first one left empty. Don't write your own
   "this field is required" text or oninvalid handler; the message shares the
   .esf-error element.
+- A phone field is <input type="tel" name="phone" autocomplete="tel">.
+  Emblem Studio checks the number against its country's rules when the
+  visitor leaves the field and again on submit, and sends it as +CC...
+  A number typed without "+" is read with one country: data-es-country="GB"
+  on the field or form, else a country-code field in the form
+  (name="country_code", value "+44"), else the visitor's country or their
+  browser's language. Don't add your own pattern= or phone message; it
+  shows in a .esf-field-error element under the field (style it if you
+  like). data-es-phone-check="off" turns the check off.
 - Pair each input with a <label for="..."> and an autocomplete value.
 - Consent: mark EVERY checkbox that asks the visitor to agree to something
   with data-esf-consent, inside a <label> carrying the exact wording (and a

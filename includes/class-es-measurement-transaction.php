@@ -1,6 +1,8 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control (savepoints, commit, rollback) and engine checks on the plugin's own tables; none of this can or should be cached.
+
 final class Emblem_Studio_Measurement_Transaction {
 	public static function query_failed(): bool {
 		global $wpdb;
@@ -11,7 +13,7 @@ final class Emblem_Studio_Measurement_Transaction {
 		$tables = array_values( array_unique( $tables ) );
 		if ( $tables === [] ) { return false; }
 		$in = implode( ',', array_fill( 0, count( $tables ), '%s' ) );
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ($in)", ...$tables ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ($in)", ...$tables ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $in is a list of %s placeholders built with array_fill(), one per table name.
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' || count( $rows ) !== count( $tables ) ) { return false; }
 		foreach ( $rows as $row ) { if ( $row['ENGINE'] !== 'InnoDB' ) { return false; } }
 		return true;

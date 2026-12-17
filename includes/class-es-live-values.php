@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads the plugin's own asset tables; the object cache does not cover them.
+
 class Emblem_Studio_Live_Values {
 
 	const FRESH_SECONDS = 7200;
@@ -156,7 +158,7 @@ class Emblem_Studio_Live_Values {
 			update_option( self::OPTION_VALUES, $stored, false );
 			update_option( self::OPTION_SENT, $sent, false );
 
-			do_action( 'es_live_values_measured', $changed, $unchanged );
+			do_action( 'emblem_studio_live_values_measured', $changed, $unchanged );
 
 			return [ 'measured' => count( $changed ) + count( $unchanged ), 'changed' => count( $changed ) ];
 		} finally {
@@ -165,7 +167,7 @@ class Emblem_Studio_Live_Values {
 	}
 
 	public static function watch_list(): array {
-		$remote = apply_filters( 'es_live_values_watch_list', null );
+		$remote = apply_filters( 'emblem_studio_live_values_watch_list', null );
 		if ( is_array( $remote ) ) {
 			return $remote;
 		}
@@ -177,10 +179,10 @@ class Emblem_Studio_Live_Values {
 		global $wpdb;
 		$forms  = Emblem_Studio_Install::table( 'forms' );
 		$like   = '%' . $wpdb->esc_like( 'data-es-live' ) . '%';
-		$htmls  = (array) $wpdb->get_col( $wpdb->prepare( "SELECT html FROM {$forms} WHERE trashed_at IS NULL AND archived_at IS NULL AND html LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$htmls  = array_merge( $htmls, (array) $wpdb->get_col( $wpdb->prepare( 'SELECT html FROM ' . Emblem_Studio_Install::table( 'variants' ) . " WHERE status = 'live' AND html LIKE %s", $like ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$htmls  = (array) $wpdb->get_col( $wpdb->prepare( 'SELECT html FROM %i WHERE trashed_at IS NULL AND archived_at IS NULL AND html LIKE %s', $forms, $like ) );
+		$htmls  = array_merge( $htmls, (array) $wpdb->get_col( $wpdb->prepare( "SELECT html FROM %i WHERE status = 'live' AND html LIKE %s", Emblem_Studio_Install::table( 'variants' ), $like ) ) );
 		if ( class_exists( 'Emblem_Studio_Form_Scheduled_Revisions' ) ) {
-			$htmls = array_merge( $htmls, (array) $wpdb->get_col( $wpdb->prepare( 'SELECT html FROM ' . Emblem_Studio_Install::table( 'form_scheduled_revisions' ) . " WHERE status = 'queued' AND html LIKE %s", $like ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$htmls = array_merge( $htmls, (array) $wpdb->get_col( $wpdb->prepare( "SELECT html FROM %i WHERE status = 'queued' AND html LIKE %s", Emblem_Studio_Install::table( 'form_scheduled_revisions' ), $like ) ) );
 		}
 
 		return array_map( 'strval', $htmls );

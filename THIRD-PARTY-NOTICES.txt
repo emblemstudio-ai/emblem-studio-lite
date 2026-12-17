@@ -23,5 +23,18 @@ Cloud provider address ranges (includes/data/datacenter-ranges.php)
     Linode        https://geoip.linode.com/
   The plugin reads this file locally. It never fetches these lists itself.
 
+Phone number rules (assets/phone.js)
+  libphonenumber-js 1.13.18, Copyright (c) 2016 @catamphetamine, under the MIT
+  License (full text: assets/licenses/libphonenumber-js-MIT.txt).
+  https://github.com/catamphetamine/libphonenumber-js
+  It carries phone number metadata from Google's libphonenumber, Copyright (C)
+  The Libphonenumber Authors, under the Apache License 2.0 (full text:
+  assets/licenses/Apache-2.0.txt). https://github.com/google/libphonenumber
+  assets/phone.js is built from assets/src/phone.js, the only code of ours in
+  it, with the public npm package libphonenumber-js@1.13.18 and rolldown:
+    npm install libphonenumber-js@1.13.18 rolldown
+    npx rolldown assets/src/phone.js --minify --format iife --platform browser -o assets/phone.js
+  (then the licence comment at the top of assets/phone.js is added back).
+
 Icons and images (assets/images/)
   The Emblem Studio menu icons are Emblem Studio's own artwork.

@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries the plugin's own custom tables; the object cache does not cover them.
+
 class Emblem_Studio_Reports {
 
 	private static function pad_dt( string $s, string $end ): string {
@@ -10,6 +12,92 @@ class Emblem_Studio_Reports {
 			return $s . ( $end === 'end' ? ' 23:59:59' : ' 00:00:00' );
 		}
 		return $s;
+	}
+
+	private static function cut( ?int $form_id, ?string $from, ?string $to ): array {
+		if ( ! class_exists( 'Emblem_Studio_Stats_Summary' ) ) {
+			return [ [], '', [] ];
+		}
+		$groups = Emblem_Studio_Stats_Summary::window(
+			$form_id ? [ $form_id ] : null,
+			( $from !== null && $from !== '' ) ? self::pad_dt( $from, 'start' ) : null,
+			( $to !== null && $to !== '' ) ? self::pad_dt( $to, 'end' ) : null
+		);
+		[ $sql, $params ] = Emblem_Studio_Stats_Summary::exclude_sql( $groups );
+		return [ $groups, $sql, $params ];
+	}
+
+	private static function cut_sums( array $groups, string $breakdown, ?string $shell, array $group = [], ?string $variant = null ): array {
+		global $wpdb;
+		if ( ! $groups ) {
+			return [];
+		}
+		[ $range, $rp ] = Emblem_Studio_Stats_Summary::range_sql( $groups );
+		$where  = 'breakdown = %s' . $range;
+		$params = array_merge( [ Emblem_Studio_Install::table( 'daily_stats' ), $breakdown ], $rp );
+		if ( $shell ) {
+			$where   .= ' AND shell = %s';
+			$params[] = $shell;
+		}
+		if ( $variant !== null && in_array( $variant, [ 'A', 'B' ], true ) ) {
+			$where   .= ' AND variant = %s';
+			$params[] = $variant;
+		}
+		$cols = implode( ', ', array_merge( [ 'event_type' ], $group ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT $cols, SUM(events) AS n FROM %i WHERE $where GROUP BY $cols", $params ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+	}
+
+	private static function cut_dismissals( array $groups, ?string $shell, ?string $variant = null ): int {
+		$n = 0;
+		foreach ( self::cut_sums( $groups, 'item', $shell, [ 'click_target' ], $variant ) as $s ) {
+			if ( $s->event_type === 'click' && in_array( (string) $s->click_target, [ '__close__', '__backdrop__' ], true ) ) {
+				$n += (int) $s->n;
+			}
+		}
+		return $n;
+	}
+
+	private static function visitor_where( array $groups, string $kind, ?string $shell, ?string $variant = null ): array {
+		[ $range, $rp ] = Emblem_Studio_Stats_Summary::range_sql( $groups );
+		$where          = 'kind = %s' . $range;
+		$params         = array_merge( [ $kind ], $rp );
+		if ( $shell ) {
+			$where   .= ' AND shell = %s';
+			$params[] = $shell;
+		}
+		if ( $variant !== null && in_array( $variant, [ 'A', 'B' ], true ) ) {
+			$where   .= ' AND variant = %s';
+			$params[] = $variant;
+		}
+		return [ $where, $params ];
+	}
+
+	private static function present_keys( array $w, array $keys ): array {
+		global $wpdb;
+		$found = [];
+		foreach ( array_chunk( $keys, 1000 ) as $chunk ) {
+			$in = implode( ',', array_map( 'intval', $chunk ) );
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+			foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT visitor FROM %i WHERE {$w[0]} AND visitor IN ($in)", array_merge( [ Emblem_Studio_Install::table( 'daily_visitors' ) ], $w[1] ) ) ) as $v ) {
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+				$found[ (int) $v ] = true;
+			}
+		}
+		return $found;
+	}
+
+	private static function exact_people( array $w, iterable $raw_visitors ): int {
+		global $wpdb;
+		$raw = [];
+		foreach ( $raw_visitors as $v ) {
+			$raw[ Emblem_Studio_Stats_Summary::visitor_key( (string) $v ) ] = true;
+		}
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$in_rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT visitor) FROM %i WHERE {$w[0]}", array_merge( [ Emblem_Studio_Install::table( 'daily_visitors' ) ], $w[1] ) ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		return $in_rows + count( array_diff_key( $raw, self::present_keys( $w, array_keys( $raw ) ) ) );
 	}
 
 	public static function kpis( int $form_id, string $from, string $to, ?string $shell = null ): array {
@@ -22,7 +110,11 @@ class Emblem_Studio_Reports {
 			$where .= ' AND type = %s';
 			$params[] = $shell;
 		}
+		[ $groups, $cut, $cp ] = self::cut( $form_id, $from, $to );
+		$where .= $cut;
+		$params = array_merge( $params, $cp );
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$row = $wpdb->get_row( $wpdb->prepare(
 			"SELECT
 				SUM(CASE WHEN event_type = 'page_view'        THEN 1 ELSE 0 END) AS page_views,
@@ -37,15 +129,27 @@ class Emblem_Studio_Reports {
 			$where",
 			array_merge( [ $events ], $params )
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-		$pv  = (int) ( $row->page_views ?? 0 );
-		$tv  = (int) ( $row->trigger_views ?? 0 );
-		$v   = (int) ( $row->views ?? 0 );
-		$eng = (int) ( $row->engagements ?? 0 );
-		$c   = (int) ( $row->conversions ?? 0 );
-		$bf  = (int) ( $row->bot_filtered ?? 0 );
-		$hp  = (int) ( $row->honeypot_blocked ?? 0 );
-		$dis = (int) ( $row->dismissals ?? 0 );
+		$n   = [
+			'page_view' => (int) ( $row->page_views ?? 0 ), 'trigger_view' => (int) ( $row->trigger_views ?? 0 ),
+			'view' => (int) ( $row->views ?? 0 ), 'engage' => (int) ( $row->engagements ?? 0 ),
+			'conversion' => (int) ( $row->conversions ?? 0 ), 'bot_filtered' => (int) ( $row->bot_filtered ?? 0 ),
+			'honeypot_blocked' => (int) ( $row->honeypot_blocked ?? 0 ),
+		];
+		foreach ( self::cut_sums( $groups, 'base', $shell ) as $s ) {
+			if ( isset( $n[ $s->event_type ] ) ) {
+				$n[ $s->event_type ] += (int) $s->n;
+			}
+		}
+		$pv  = $n['page_view'];
+		$tv  = $n['trigger_view'];
+		$v   = $n['view'];
+		$eng = $n['engage'];
+		$c   = $n['conversion'];
+		$bf  = $n['bot_filtered'];
+		$hp  = $n['honeypot_blocked'];
+		$dis = (int) ( $row->dismissals ?? 0 ) + self::cut_dismissals( $groups, $shell );
 
 		return [
 			'page_views'       => $pv,
@@ -84,8 +188,12 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
+		[ $groups, $cut, $cp ] = $granularity === 'hour' ? [ [], '', [] ] : self::cut( $form_id, $from_full, $to_full );
+		$where .= $cut;
+		$params = array_merge( $params, $cp );
 		array_unshift( $params, $bucket, $events, $from_full, $to_full );
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT DATE_FORMAT(created_at, %s) AS d,
 				SUM(CASE WHEN event_type = 'page_view'    THEN 1 ELSE 0 END) AS page_views,
@@ -97,6 +205,7 @@ class Emblem_Studio_Reports {
 			GROUP BY d ORDER BY d ASC",
 			$params
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		$by_key = [];
 		foreach ( (array) $rows as $r ) {
@@ -106,6 +215,14 @@ class Emblem_Studio_Reports {
 				'views'         => (int) $r->views,
 				'conversions'   => (int) $r->conversions,
 			];
+		}
+		$cols = [ 'page_view' => 'page_views', 'trigger_view' => 'trigger_views', 'view' => 'views', 'conversion' => 'conversions' ];
+		foreach ( self::cut_sums( $groups, 'base', $shell, [ 'day' ] ) as $r ) {
+			if ( isset( $cols[ $r->event_type ] ) ) {
+				$d = substr( (string) $r->day, 0, 10 );
+				$by_key[ $d ] ??= [ 'page_views' => 0, 'trigger_views' => 0, 'views' => 0, 'conversions' => 0 ];
+				$by_key[ $d ][ $cols[ $r->event_type ] ] += (int) $r->n;
+			}
 		}
 
 		$tz  = wp_timezone();
@@ -170,6 +287,7 @@ class Emblem_Studio_Reports {
 			$params[] = $until;
 		}
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$row = $wpdb->get_row( $wpdb->prepare(
 			"SELECT
 				SUM(CASE WHEN event_type = 'page_view'        THEN 1 ELSE 0 END) AS page_views,
@@ -192,6 +310,7 @@ class Emblem_Studio_Reports {
 			FROM %i $where",
 			array_merge( [ $events ], $params )
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		if ( $until !== null ) {
 			$row = self::all_time_with_summary( (object) ( $row ?: [] ), $form_id, $shell, $variant, $until, $where, $params );
 		}
@@ -280,8 +399,9 @@ class Emblem_Studio_Reports {
 		$out['clicks_meaningful'] += $summary_clicks - $dismissed;
 
 		$raw = static function ( string $extra ) use ( $wpdb, $events, $where, $params ): array {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 			return (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT visitor FROM $events $where AND visitor IS NOT NULL AND visitor <> '' AND $extra", $params ) );
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		};
 		$people = [
 			'unique_visitors'    => [ 'viewers', "event_type = 'view'" ],
@@ -289,8 +409,9 @@ class Emblem_Studio_Reports {
 			'unique_clickers'    => [ 'clickers', "event_type = 'click' AND (click_target IS NULL OR click_target NOT IN ('__close__','__backdrop__'))" ],
 			'unique_droppers'    => [ 'leavers', "event_type = 'dropoff'" ],
 		];
+		$groups = Emblem_Studio_Stats_Summary::window( [ $form_id ], null, null );
 		foreach ( $people as $key => [ $kind, $extra ] ) {
-			$out[ $key ] = Emblem_Studio_Stats_Summary::people( $form_id, $kind, $until, $shell, $variant, $raw( $extra ) )->count();
+			$out[ $key ] = self::exact_people( self::visitor_where( $groups, $kind, $shell, $variant ), $raw( $extra ) );
 		}
 		return (object) $out;
 	}
@@ -319,6 +440,7 @@ class Emblem_Studio_Reports {
 			$params[] = $until;
 		}
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT
 				COALESCE(NULLIF(click_target,''), '__untagged__') AS target,
@@ -333,6 +455,7 @@ class Emblem_Studio_Reports {
 			ORDER BY clicks DESC, last_at DESC",
 			$params
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		$out = [];
 		foreach ( (array) $rows as $r ) {
@@ -379,14 +502,16 @@ class Emblem_Studio_Reports {
 			}
 		};
 		$labelled = [];
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT click_target, shell, variant, SUM(events) AS n, MAX(day) AS last_day FROM $t WHERE $where AND breakdown = 'item' GROUP BY click_target, shell, variant", $params ) ) as $r ) {
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$add( (string) $r->click_target, (string) $r->shell, (string) $r->variant, (int) $r->n, (string) $r->last_day );
 			$k              = $r->shell . '|' . $r->variant;
 			$labelled[ $k ] = ( $labelled[ $k ] ?? 0 ) + (int) $r->n;
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT shell, variant, SUM(events) AS n, MAX(day) AS last_day FROM $t WHERE $where AND breakdown = 'base' GROUP BY shell, variant", $params ) ) as $r ) {
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$untagged = (int) $r->n - ( $labelled[ $r->shell . '|' . $r->variant ] ?? 0 );
 			if ( $untagged > 0 ) {
 				$add( '__untagged__', (string) $r->shell, (string) $r->variant, $untagged, (string) $r->last_day );
@@ -420,6 +545,7 @@ class Emblem_Studio_Reports {
 			$params[] = $until;
 		}
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$rows = (array) $wpdb->get_results( $wpdb->prepare(
 			"SELECT
 				step,
@@ -431,6 +557,7 @@ class Emblem_Studio_Reports {
 			GROUP BY step",
 			$params
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		if ( $until !== null ) {
 			$by = [];
 			foreach ( $rows as $r ) {
@@ -463,7 +590,7 @@ class Emblem_Studio_Reports {
 
 		$html     = (string) ( $form->html ?? '' );
 		$variants = Emblem_Studio_Install::table( 'variants' );
-		foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT html FROM $variants WHERE form_id = %d ORDER BY slot", (int) $form->id ) ) as $vh ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		foreach ( (array) $wpdb->get_col( $wpdb->prepare( 'SELECT html FROM %i WHERE form_id = %d ORDER BY slot', $variants, (int) $form->id ) ) as $vh ) {
 			$html .= "\n" . (string) $vh;
 		}
 		$order = array_flip( self::step_markers( $html ) );
@@ -511,14 +638,14 @@ class Emblem_Studio_Reports {
 		}
 		if ( $form_id && $shell ) {
 			return (int) $wpdb->query( $wpdb->prepare(
-				"DELETE FROM $events WHERE form_id = %d AND type = %s",
-				$form_id, $shell
+				'DELETE FROM %i WHERE form_id = %d AND type = %s',
+				$events, $form_id, $shell
 			) );
 		}
 		if ( $form_id ) {
-			return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM $events WHERE form_id = %d", $form_id ) );
+			return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE form_id = %d', $events, $form_id ) );
 		}
-		return (int) $wpdb->query( "TRUNCATE TABLE $events" );
+		return (int) $wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $events ) );
 	}
 
 	public static function shells_with_data( int $form_id ): array {
@@ -527,15 +654,16 @@ class Emblem_Studio_Reports {
 		$until = class_exists( 'Emblem_Studio_Stats_Summary' ) ? Emblem_Studio_Stats_Summary::cover_until( $form_id ) : null;
 		if ( $until === null ) {
 			$rows = $wpdb->get_col( $wpdb->prepare(
-				"SELECT DISTINCT type FROM $events WHERE form_id = %d AND type <> ''",
+				"SELECT DISTINCT type FROM %i WHERE form_id = %d AND type <> ''",
+				$events,
 				$form_id
 			) );
 			return array_values( array_filter( (array) $rows, 'is_string' ) );
 		}
 		$stats = Emblem_Studio_Install::table( 'daily_stats' );
 		$rows  = array_merge(
-			(array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT type FROM $events WHERE form_id = %d AND type <> '' AND created_at >= %s", $form_id, $until ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			(array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT shell FROM $stats WHERE form_id = %d AND breakdown = 'base' AND shell <> ''", $form_id ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			(array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT type FROM %i WHERE form_id = %d AND type <> '' AND created_at >= %s", $events, $form_id, $until ) ),
+			(array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT shell FROM %i WHERE form_id = %d AND breakdown = 'base' AND shell <> ''", $stats, $form_id ) )
 		);
 		return array_values( array_unique( array_filter( $rows, 'is_string' ) ) );
 	}
@@ -544,6 +672,8 @@ class Emblem_Studio_Reports {
 		global $wpdb;
 		$events = Emblem_Studio_Install::table( 'events' );
 
+		[ $groups, $cut, $cp ] = self::cut( null, $from, $to );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$row = $wpdb->get_row( $wpdb->prepare(
 			"SELECT
 				SUM(CASE WHEN event_type = 'page_view'    THEN 1 ELSE 0 END) AS page_views,
@@ -554,17 +684,29 @@ class Emblem_Studio_Reports {
 				SUM(CASE WHEN event_type = 'click' AND click_target IN ('__close__','__backdrop__') THEN 1 ELSE 0 END) AS dismissals,
 				SUM(CASE WHEN event_type = 'click' AND (click_target IS NULL OR click_target NOT IN ('__close__','__backdrop__')) THEN 1 ELSE 0 END) AS clicks
 			FROM $events
-			WHERE created_at >= %s AND created_at <= %s",
-			self::pad_dt( $from, 'start' ), self::pad_dt( $to, 'end' )
+			WHERE created_at >= %s AND created_at <= %s$cut",
+			array_merge( [ self::pad_dt( $from, 'start' ), self::pad_dt( $to, 'end' ) ], $cp )
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-		$pv = (int) ( $row->page_views ?? 0 );
-		$v  = (int) ( $row->views ?? 0 );
-		$eng = (int) ( $row->engagements ?? 0 );
-		$c  = (int) ( $row->conversions ?? 0 );
-		$bf = (int) ( $row->bot_filtered ?? 0 );
-		$dis = (int) ( $row->dismissals ?? 0 );
-		$cl = (int) ( $row->clicks ?? 0 );
+		$n = [
+			'page_view' => (int) ( $row->page_views ?? 0 ), 'view' => (int) ( $row->views ?? 0 ),
+			'engage' => (int) ( $row->engagements ?? 0 ), 'conversion' => (int) ( $row->conversions ?? 0 ),
+			'bot_filtered' => (int) ( $row->bot_filtered ?? 0 ), 'click' => 0,
+		];
+		foreach ( self::cut_sums( $groups, 'base', null ) as $s ) {
+			if ( isset( $n[ $s->event_type ] ) ) {
+				$n[ $s->event_type ] += (int) $s->n;
+			}
+		}
+		$summary_dis = self::cut_dismissals( $groups, null );
+		$pv  = $n['page_view'];
+		$v   = $n['view'];
+		$eng = $n['engage'];
+		$c   = $n['conversion'];
+		$bf  = $n['bot_filtered'];
+		$dis = (int) ( $row->dismissals ?? 0 ) + $summary_dis;
+		$cl = (int) ( $row->clicks ?? 0 ) + $n['click'] - $summary_dis;
 
 		return [
 			'page_views'   => $pv,
@@ -604,8 +746,26 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
+		[ $groups, $cut, $cp ] = self::cut( $form_id, $from, $to );
+		$where .= $cut;
+		$params = array_merge( $params, $cp );
+
 		array_unshift( $params, $events );
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT click_target AS label, COUNT(*) AS n FROM %i $where GROUP BY click_target", $params ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT click_target AS label, COUNT(*) AS n FROM %i $where GROUP BY click_target", $params ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$named = 0;
+		foreach ( self::cut_sums( $groups, 'item', $shell, [ 'click_target' ] ) as $s ) {
+			if ( $s->event_type === 'bot_filtered' ) {
+				$rows[] = (object) [ 'label' => (string) $s->click_target, 'n' => (int) $s->n ];
+				$named += (int) $s->n;
+			}
+		}
+		foreach ( self::cut_sums( $groups, 'base', $shell ) as $s ) {
+			if ( $s->event_type === 'bot_filtered' && (int) $s->n > $named ) {
+				$rows[] = (object) [ 'label' => '', 'n' => (int) $s->n - $named ];
+			}
+		}
 
 		$total        = 0;
 		$unattributed = 0;
@@ -682,8 +842,12 @@ class Emblem_Studio_Reports {
 		}
 
 		$select_sql = self::device_bucket_sql();
+		[ $groups, $cut, $cp ] = self::cut( $form_id, $from, $to );
+		$where .= $cut;
+		$params = array_merge( $params, $cp );
 
 		array_unshift( $params, $events );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT $select_sql AS device,
 				SUM(CASE WHEN event_type = 'view'       THEN 1 ELSE 0 END) AS views,
@@ -691,15 +855,22 @@ class Emblem_Studio_Reports {
 			FROM %i $where GROUP BY device ORDER BY views DESC",
 			$params
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-		$out = [];
+		$by = [];
 		foreach ( (array) $rows as $r ) {
-			$out[] = [
-				'device'      => (string) $r->device,
-				'views'       => (int) $r->views,
-				'conversions' => (int) $r->conversions,
-			];
+			$by[ (string) $r->device ] = [ 'device' => (string) $r->device, 'views' => (int) $r->views, 'conversions' => (int) $r->conversions ];
 		}
+		foreach ( self::cut_sums( $groups, 'device', $shell, [ 'device' ] ) as $s ) {
+			if ( $s->event_type !== 'view' && $s->event_type !== 'conversion' ) {
+				continue;
+			}
+			$d = (string) $s->device !== '' ? (string) $s->device : 'unknown';
+			$by[ $d ] ??= [ 'device' => $d, 'views' => 0, 'conversions' => 0 ];
+			$by[ $d ][ $s->event_type === 'view' ? 'views' : 'conversions' ] += (int) $s->n;
+		}
+		$out = array_values( $by );
+		usort( $out, static fn( array $a, array $b ): int => ( $b['views'] <=> $a['views'] ) ?: strcmp( $a['device'], $b['device'] ) );
 		return $out;
 	}
 
@@ -726,7 +897,12 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
+		[ $groups, $cut, $cp ] = self::cut( $form_id, $from, $to );
+		$where .= $cut;
+		$params = array_merge( $params, $cp );
+
 		array_unshift( $params, $events );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT COALESCE(source, 'unknown') AS src,
 				SUM(CASE WHEN event_type = 'view'       THEN 1 ELSE 0 END) AS views,
@@ -734,13 +910,24 @@ class Emblem_Studio_Reports {
 			FROM %i $where GROUP BY src",
 			$params
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-		$out = [];
+		$by = [];
 		foreach ( (array) $rows as $r ) {
-			$views = (int) $r->views;
-			$conv  = (int) $r->conversions;
+			$by[ (string) $r->src ] = [ (int) $r->views, (int) $r->conversions ];
+		}
+		foreach ( self::cut_sums( $groups, 'source', $shell, [ 'source' ] ) as $s ) {
+			if ( $s->event_type !== 'view' && $s->event_type !== 'conversion' ) {
+				continue;
+			}
+			$src           = (string) $s->source !== '' ? (string) $s->source : 'unknown';
+			$by[ $src ]  ??= [ 0, 0 ];
+			$by[ $src ][ $s->event_type === 'view' ? 0 : 1 ] += (int) $s->n;
+		}
+		$out = [];
+		foreach ( $by as $src => [ $views, $conv ] ) {
 			$out[] = [
-				'source'      => (string) $r->src,
+				'source'      => (string) $src,
 				'views'       => $views,
 				'conversions' => $conv,
 				'conv_rate'   => $views > 0 ? round( $conv / $views * 100, 2 ) : 0.0,
@@ -749,7 +936,7 @@ class Emblem_Studio_Reports {
 		usort( $out, static function ( array $a, array $b ): int {
 			$au = $a['source'] === 'unknown' ? 1 : 0;
 			$bu = $b['source'] === 'unknown' ? 1 : 0;
-			return ( $au <=> $bu ) ?: ( $b['views'] <=> $a['views'] );
+			return ( $au <=> $bu ) ?: ( $b['views'] <=> $a['views'] ) ?: strcmp( $a['source'], $b['source'] );
 		} );
 		return $out;
 	}
@@ -777,15 +964,36 @@ class Emblem_Studio_Reports {
 			$params[] = $shell;
 		}
 
-		$params[] = $limit;
-		$rows = $wpdb->get_results( $wpdb->prepare(
+		[ $groups, $cut, $cp ] = self::cut( $form_id, $from, $to );
+		$where .= $cut;
+		$params = array_merge( $params, $cp );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$rows   = (array) $wpdb->get_results( $wpdb->prepare(
 			"SELECT post_id,
 				SUM(CASE WHEN event_type = 'page_view'  THEN 1 ELSE 0 END) AS page_views,
 				SUM(CASE WHEN event_type = 'view'       THEN 1 ELSE 0 END) AS views,
 				SUM(CASE WHEN event_type = 'conversion' THEN 1 ELSE 0 END) AS conversions
-			FROM $events $where GROUP BY post_id ORDER BY views DESC LIMIT %d",
-			$params
+			FROM %i $where GROUP BY post_id",
+			array_merge( [ $events ], $params )
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$by = [];
+		foreach ( $rows as $r ) {
+			$k        = (int) ( $r->post_id ?? 0 );
+			$by[ $k ] = (object) [ 'post_id' => $k ?: null, 'page_views' => (int) $r->page_views, 'views' => (int) $r->views, 'conversions' => (int) $r->conversions ];
+		}
+		$cols = [ 'page_view' => 'page_views', 'view' => 'views', 'conversion' => 'conversions' ];
+		foreach ( self::cut_sums( $groups, 'page', $shell, [ 'post_id' ] ) as $s ) {
+			if ( ! isset( $cols[ $s->event_type ] ) ) {
+				continue;
+			}
+			$k          = (int) $s->post_id;
+			$by[ $k ] ??= (object) [ 'post_id' => $k ?: null, 'page_views' => 0, 'views' => 0, 'conversions' => 0 ];
+			$by[ $k ]->{$cols[ $s->event_type ]} += (int) $s->n;
+		}
+		$rows = array_values( $by );
+		usort( $rows, static fn( $a, $b ): int => ( $b->views <=> $a->views ) ?: ( (int) $a->post_id <=> (int) $b->post_id ) );
+		$rows = array_slice( $rows, 0, max( 1, $limit ) );
 
 		$out = [];
 		foreach ( (array) $rows as $r ) {
@@ -812,56 +1020,83 @@ class Emblem_Studio_Reports {
 
 	public static function visitor_stats( ?int $form_id, ?string $from = null, ?string $to = null, ?string $shell = null ): array {
 		global $wpdb;
-		$events = Emblem_Studio_Install::table( 'events' );
+		$events   = Emblem_Studio_Install::table( 'events' );
+		$from_sql = $from ? self::pad_dt( $from, 'start' ) : null;
+		$to_sql   = $to ? self::pad_dt( $to, 'end' ) : null;
 
 		$scope = '';
 		$sp    = [];
 		if ( $form_id ) { $scope .= ' AND form_id = %d'; $sp[] = $form_id; }
 		if ( $shell )   { $scope .= ' AND type = %s';   $sp[] = $shell; }
-
 		$range = '';
 		$rp    = $sp;
-		$from_sql = $from ? self::pad_dt( $from, 'start' ) : null;
-		$to_sql   = $to ? self::pad_dt( $to, 'end' ) : null;
 		if ( $from_sql ) { $range .= ' AND created_at >= %s'; $rp[] = $from_sql; }
 		if ( $to_sql )   { $range .= ' AND created_at <= %s'; $rp[] = $to_sql; }
+		[ $groups, $cut, $cp ] = self::cut( $form_id, $from, $to );
+		$where = $scope . $range . $cut;
+		$rp    = array_merge( $rp, $cp );
 
-		$where_sql = $scope;
-		$where     = $scope . $range;
-		array_unshift( $rp, $events );
+		$raw_ids = static function ( string $type, string $w, array $p ) use ( $wpdb, $events ): array {
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+			return (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT visitor FROM %i WHERE event_type = %s AND visitor IS NOT NULL AND visitor <> ''$w", array_merge( [ $events, $type ], $p ) ) );
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		};
+		$keys = static function ( array $ids ): array {
+			$out = [];
+			foreach ( $ids as $v ) {
+				$out[ Emblem_Studio_Stats_Summary::visitor_key( (string) $v ) ] = true;
+			}
+			return $out;
+		};
 
-		$row = $wpdb->get_row( $wpdb->prepare(
-			"SELECT
-				COUNT(DISTINCT CASE WHEN visitor IS NOT NULL AND visitor <> '' THEN visitor END) AS uniques,
-				SUM(CASE WHEN visitor IS NULL OR visitor = '' THEN 1 ELSE 0 END) AS unknown_views
-			FROM %i WHERE event_type = 'view'$where",
-			$rp
-		) );
-		$uniques = (int) ( $row->uniques ?? 0 );
-		$unknown = (int) ( $row->unknown_views ?? 0 );
+		$a_w     = self::visitor_where( $groups, 'viewers', $shell );
+		$rr      = $keys( $raw_ids( 'view', $where, $rp ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$in_a    = $groups ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT visitor) FROM %i WHERE {$a_w[0]}", array_merge( [ Emblem_Studio_Install::table( 'daily_visitors' ) ], $a_w[1] ) ) ) : 0;
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$rr_in_a = $groups ? self::present_keys( $a_w, array_keys( $rr ) ) : [];
+		$s       = array_diff_key( $rr, $rr_in_a );
+		$uniques = $in_a + count( $s );
 
-		$new = 0;
+		$returning = $uniques;
 		if ( $from_sql && $to_sql ) {
-			$np  = array_merge( $sp, [ $from_sql, $to_sql ] );
-			$new = (int) $wpdb->get_var( $wpdb->prepare(
-				"SELECT COUNT(*) FROM (
-					SELECT visitor, MIN(created_at) AS first_seen
-					FROM $events
-					WHERE event_type = 'view' AND visitor IS NOT NULL AND visitor <> ''$where_sql
-					GROUP BY visitor
-				) t WHERE t.first_seen >= %s AND t.first_seen <= %s",
-				$np
-			) );
+			$before_to = ( new DateTimeImmutable( $from_sql ) )->modify( '-1 second' )->format( 'Y-m-d H:i:s' );
+			[ $bgroups, $bcut, $bcp ] = self::cut( $form_id, null, $before_to );
+			$br  = $keys( $raw_ids( 'view', $scope . ' AND created_at < %s' . $bcut, array_merge( $sp, [ $from_sql ], $bcp ) ) );
+			$b_w = self::visitor_where( $bgroups, 'viewers', $shell );
+			$vt  = Emblem_Studio_Install::table( 'daily_visitors' );
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+			$r1  = ( $groups && $bgroups ) ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT visitor) FROM %i WHERE {$a_w[0]} AND visitor IN (SELECT visitor FROM %i WHERE {$b_w[0]})", array_merge( [ $vt ], $a_w[1], [ $vt ], $b_w[1] ) ) ) : 0;
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+			$x   = $groups ? self::present_keys( $a_w, array_keys( $br ) ) : [];
+			$r2  = count( array_diff_key( $x, $bgroups ? self::present_keys( $b_w, array_keys( $x ) ) : [] ) );
+			$s_br = array_intersect_key( $s, $br );
+			$r3   = count( $s_br ) + ( $bgroups ? count( self::present_keys( $b_w, array_keys( array_diff_key( $s, $s_br ) ) ) ) : 0 );
+			$returning = min( $uniques, $r1 + $r2 + $r3 );
 		}
-		$returning = max( 0, $uniques - $new );
+		$new = $from_sql && $to_sql ? $uniques - $returning : 0;
+		$returning = $from_sql && $to_sql ? $returning : $uniques;
 
-		$unique_conv = (int) $wpdb->get_var( $wpdb->prepare(
-			"SELECT COUNT(DISTINCT visitor) FROM %i
-			WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$where",
-			$rp
-		) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$unknown = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE event_type = 'view' AND (visitor IS NULL OR visitor = '')$where", array_merge( [ $events ], $rp ) ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$labelled_conv = 0;
+		foreach ( self::cut_sums( $groups, 'base', $shell, [ 'labelled' ] ) as $row ) {
+			if ( $row->event_type === 'view' && ! (int) $row->labelled ) {
+				$unknown += (int) $row->n;
+			}
+			if ( $row->event_type === 'conversion' && (int) $row->labelled ) {
+				$labelled_conv += (int) $row->n;
+			}
+		}
 
-		$total_conv = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$where", $rp ) );
+		$unique_conv = $groups
+			? self::exact_people( self::visitor_where( $groups, 'signups', $shell ), $raw_ids( 'conversion', $where, $rp ) )
+			: count( $raw_ids( 'conversion', $where, $rp ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$total_conv = $labelled_conv + (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE event_type = 'conversion' AND visitor IS NOT NULL AND visitor <> ''$where", array_merge( [ $events ], $rp ) ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		return [
 			'unique_visitors'    => $uniques,
@@ -909,6 +1144,7 @@ class Emblem_Studio_Reports {
 			return self::asset_visitors_with_summary( $form_id, $shell, $until, $where . ' AND created_at >= %s', array_merge( $p, [ $until ] ) );
 		}
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$row = $wpdb->get_row( $wpdb->prepare(
 			"SELECT
 				COUNT(DISTINCT CASE WHEN visitor IS NOT NULL AND visitor <> '' THEN visitor END) AS uniques,
@@ -916,8 +1152,10 @@ class Emblem_Studio_Reports {
 			FROM $events $where",
 			$p
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$uniques = (int) ( $row->uniques ?? 0 );
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$returning = (int) $wpdb->get_var( $wpdb->prepare(
 			"SELECT COUNT(*) FROM (
 				SELECT visitor, COUNT(*) AS c FROM $events $where AND visitor IS NOT NULL AND visitor <> ''
@@ -925,6 +1163,7 @@ class Emblem_Studio_Reports {
 			) t",
 			$p
 		) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		return [
 			'unique_visitors'    => $uniques,
@@ -937,15 +1176,43 @@ class Emblem_Studio_Reports {
 	private static function asset_visitors_with_summary( int $form_id, ?string $shell, string $until, string $where, array $p ): array {
 		global $wpdb;
 		$events = Emblem_Studio_Install::table( 'events' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$ids     = (array) $wpdb->get_results( $wpdb->prepare( "SELECT visitor, COUNT(*) AS c FROM $events $where AND visitor IS NOT NULL AND visitor <> '' GROUP BY visitor", $p ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$all     = array_map( static fn ( $r ) => (string) $r->visitor, $ids );
-		$twice   = array_map( static fn ( $r ) => (string) $r->visitor, array_filter( $ids, static fn ( $r ) => (int) $r->c >= 2 ) );
-		$uniques = Emblem_Studio_Stats_Summary::people( $form_id, 'viewers', $until, $shell, null, $all )->count();
-		$back    = min( $uniques, Emblem_Studio_Stats_Summary::people( $form_id, 'returners', $until, $shell, null, $twice )->count() );
+		$groups  = Emblem_Studio_Stats_Summary::window( [ $form_id ], null, null );
+		$w       = self::visitor_where( $groups, 'viewers', $shell );
+		$uniques = self::exact_people( $w, $all );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$vt    = Emblem_Studio_Install::table( 'daily_visitors' );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+		$back  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM (SELECT visitor, SUM(n) AS t FROM %i WHERE {$w[0]} GROUP BY visitor HAVING t >= 2) v", array_merge( [ $vt ], $w[1] ) ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$raw_c = [];
+		foreach ( $ids as $r ) {
+			$k           = Emblem_Studio_Stats_Summary::visitor_key( (string) $r->visitor );
+			$raw_c[ $k ] = ( $raw_c[ $k ] ?? 0 ) + (int) $r->c;
+		}
+		$have = [];
+		foreach ( array_chunk( array_keys( $raw_c ), 1000 ) as $chunk ) {
+			$in = implode( ',', array_map( 'intval', $chunk ) );
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
+			foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT visitor, SUM(n) AS t FROM %i WHERE {$w[0]} AND visitor IN ($in) GROUP BY visitor", array_merge( [ $vt ], $w[1] ) ) ) as $h ) {
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+				$have[ (int) $h->visitor ] = (int) $h->t;
+			}
+		}
+		foreach ( $raw_c as $k => $c ) {
+			$a = $have[ $k ] ?? 0;
+			if ( $a < 2 && $a + $c >= 2 ) {
+				++$back;
+			}
+		}
+		$back = min( $uniques, $back );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names are this plugin's own; WHERE, column and IN fragments are fixed strings or integers built in this class, and every value goes through a placeholder.
 		$unknown = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $events $where AND (visitor IS NULL OR visitor = '')", $p ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		foreach ( Emblem_Studio_Stats_Summary::sums( $form_id, 'base', $until, $shell, null, [ 'labelled' ] ) as $s ) {
 			if ( $s->event_type === 'view' && ! (int) $s->labelled ) {
 				$unknown += (int) $s->n;
@@ -962,21 +1229,29 @@ class Emblem_Studio_Reports {
 	public static function first_event_date(): ?string {
 		global $wpdb;
 		$events = Emblem_Studio_Install::table( 'events' );
-		$min    = $wpdb->get_var( "SELECT MIN(created_at) FROM $events" );
-		return $min ? substr( (string) $min, 0, 10 ) : null;
+		$min    = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(created_at) FROM %i', $events ) );
+		$dates  = $min ? [ substr( (string) $min, 0, 10 ) ] : [];
+		if ( class_exists( 'Emblem_Studio_Stats_Summary' ) && Emblem_Studio_Stats_Summary::ready() ) {
+			$day = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(day) FROM %i', Emblem_Studio_Install::table( 'daily_stats' ) ) );
+			if ( $day ) {
+				$dates[] = substr( (string) $day, 0, 10 );
+			}
+		}
+		return $dates ? min( $dates ) : null;
 	}
 
 	public static function total_leads(): int {
 		global $wpdb;
 		$leads = Emblem_Studio_Install::table( 'leads' );
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM $leads WHERE is_bot = 0" );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE is_bot = 0', $leads ) );
 	}
 
 	public static function leads_in_range( string $from, string $to ): int {
 		global $wpdb;
 		$leads = Emblem_Studio_Install::table( 'leads' );
 		return (int) $wpdb->get_var( $wpdb->prepare(
-			"SELECT COUNT(*) FROM $leads WHERE is_bot = 0 AND created_at >= %s AND created_at <= %s",
+			'SELECT COUNT(*) FROM %i WHERE is_bot = 0 AND created_at >= %s AND created_at <= %s',
+			$leads,
 			self::pad_dt( $from, 'start' ), self::pad_dt( $to, 'end' )
 		) );
 	}

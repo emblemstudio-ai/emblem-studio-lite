@@ -175,10 +175,10 @@ class Emblem_Studio_Admin {
 
 		$bucket   = $this->exclusion_bucket( (string) $post->post_type );
 		$checked  = ( isset( $_POST['es_exclude_forms'] ) && is_array( $_POST['es_exclude_forms'] ) )
-			? array_map( 'intval', array_keys( $_POST['es_exclude_forms'] ) )
+			? array_map( 'intval', array_keys( wp_unslash( $_POST['es_exclude_forms'] ) ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only the keys are used, each cast to an int.
 			: [];
 		$original = ( isset( $_POST['es_exclude_original'] ) && is_array( $_POST['es_exclude_original'] ) )
-			? wp_unslash( $_POST['es_exclude_original'] )
+			? map_deep( wp_unslash( $_POST['es_exclude_original'] ), 'sanitize_text_field' )
 			: [];
 
 		foreach ( $this->exclusion_forms() as $form ) {
@@ -297,6 +297,25 @@ class Emblem_Studio_Admin {
 			. '</style>';
 	}
 
+	private const ADMIN_ONLY_PAGES = [
+		'emblem-studio-leads',
+		'emblem-studio-survey-results',
+		'emblem-studio-integrations',
+		'emblem-studio-tickets',
+		'emblem-studio-settings',
+		'emblem-studio-privacy',
+		'emblem-studio-account',
+	];
+
+	public static function page_cap( string $slug ): string {
+		if ( in_array( $slug, self::ADMIN_ONLY_PAGES, true ) ) {
+			return 'manage_options';
+		}
+		$connected = class_exists( 'Emblem_Studio_SaaS_Connector' ) && Emblem_Studio_SaaS_Connector::is_connected();
+
+		return $connected ? 'edit_others_posts' : 'manage_options';
+	}
+
 	public function menu(): void {
 		$connector = class_exists( 'Emblem_Studio_SaaS_Connector' );
 		$connected = $connector && Emblem_Studio_SaaS_Connector::is_connected();
@@ -308,7 +327,7 @@ class Emblem_Studio_Admin {
 		add_menu_page(
 			$title,
 			$title,
-			'manage_options',
+			self::page_cap( 'emblem-studio' ),
 			'emblem-studio',
 			[ $this, 'route' ],
 			$this->menu_icon(),
@@ -318,7 +337,7 @@ class Emblem_Studio_Admin {
 			'emblem-studio',
 			__( 'Forms & Assets', 'emblem-studio-lite' ),
 			__( 'Forms & Assets', 'emblem-studio-lite' ),
-			'manage_options',
+			self::page_cap( 'emblem-studio' ),
 			'emblem-studio',
 			[ $this, 'route' ]
 		);
@@ -326,20 +345,20 @@ class Emblem_Studio_Admin {
 			'emblem-studio',
 			__( 'Add Form', 'emblem-studio-lite' ),
 			__( 'Add New', 'emblem-studio-lite' ),
-			'manage_options',
+			self::page_cap( 'emblem-studio-new' ),
 			'emblem-studio-new',
 			[ $this, 'route_new' ]
 		);
 		if ( $connected ) {
-			add_submenu_page( 'emblem-studio', __( 'Surveys', 'emblem-studio-lite' ), __( 'Surveys', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-surveys', [ $this, 'route_surveys' ] );
-			add_submenu_page( 'emblem-studio', __( 'Sales notifications', 'emblem-studio-lite' ), __( 'Sales notifications', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-sales-notifications', [ $this, 'route_sales_notifications' ] );
+			add_submenu_page( 'emblem-studio', __( 'Surveys', 'emblem-studio-lite' ), __( 'Surveys', 'emblem-studio-lite' ), self::page_cap( 'emblem-studio-surveys' ), 'emblem-studio-surveys', [ $this, 'route_surveys' ] );
+			add_submenu_page( 'emblem-studio', __( 'Sales notifications', 'emblem-studio-lite' ), __( 'Sales notifications', 'emblem-studio-lite' ), self::page_cap( 'emblem-studio-sales-notifications' ), 'emblem-studio-sales-notifications', [ $this, 'route_sales_notifications' ] );
 		}
 		if ( $connected ) {
 			add_submenu_page(
 				'emblem-studio',
 				__( 'Schedule', 'emblem-studio-lite' ),
 				__( 'Schedule', 'emblem-studio-lite' ),
-				'manage_options',
+				self::page_cap( 'emblem-studio-schedule' ),
 				'emblem-studio-schedule',
 				[ $this, 'route_schedule' ]
 			);
@@ -349,7 +368,7 @@ class Emblem_Studio_Admin {
 				'emblem-studio',
 				__( 'Design System', 'emblem-studio-lite' ),
 				__( 'Design System', 'emblem-studio-lite' ),
-				'manage_options',
+				self::page_cap( 'emblem-studio-design-system' ),
 				'emblem-studio-design-system',
 				[ $this, 'route_design_system' ]
 			);
@@ -359,7 +378,7 @@ class Emblem_Studio_Admin {
 				'emblem-studio',
 				__( 'A/B Tests', 'emblem-studio-lite' ),
 				__( 'A/B Tests', 'emblem-studio-lite' ),
-				'manage_options',
+				self::page_cap( 'emblem-studio-tests' ),
 				'emblem-studio-tests',
 				[ $this, 'route_tests' ]
 			);
@@ -368,18 +387,18 @@ class Emblem_Studio_Admin {
 			'emblem-studio',
 			__( 'Leads', 'emblem-studio-lite' ),
 			__( 'Leads', 'emblem-studio-lite' ),
-			'manage_options',
+			self::page_cap( 'emblem-studio-leads' ),
 			'emblem-studio-leads',
 			[ $this, 'route_leads' ]
 		);
 		if ( $connected ) {
-			add_submenu_page( 'emblem-studio', __( 'Survey results', 'emblem-studio-lite' ), __( 'Survey results', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-survey-results', [ $this, 'route_survey_results' ] );
+			add_submenu_page( 'emblem-studio', __( 'Survey results', 'emblem-studio-lite' ), __( 'Survey results', 'emblem-studio-lite' ), self::page_cap( 'emblem-studio-survey-results' ), 'emblem-studio-survey-results', [ $this, 'route_survey_results' ] );
 		}
 		add_submenu_page(
 			'emblem-studio',
 			__( 'Reports', 'emblem-studio-lite' ),
 			__( 'Reports', 'emblem-studio-lite' ),
-			'manage_options',
+			self::page_cap( 'emblem-studio-reports' ),
 			'emblem-studio-reports',
 			[ $this, 'route_reports' ]
 		);
@@ -388,7 +407,7 @@ class Emblem_Studio_Admin {
 				'emblem-studio',
 				__( 'Integrations', 'emblem-studio-lite' ),
 				__( 'Integrations', 'emblem-studio-lite' ),
-				'manage_options',
+				self::page_cap( 'emblem-studio-integrations' ),
 				'emblem-studio-integrations',
 				[ $this, 'route_integrations' ]
 			);
@@ -398,17 +417,17 @@ class Emblem_Studio_Admin {
 				'emblem-studio',
 				__( 'Support', 'emblem-studio-lite' ),
 				__( 'Support', 'emblem-studio-lite' ),
-				'manage_options',
+				self::page_cap( 'emblem-studio-tickets' ),
 				'emblem-studio-tickets',
 				[ $this, 'route_tickets' ]
 			);
-			add_submenu_page( 'emblem-studio', __( 'Team', 'emblem-studio-lite' ), __( 'Team', 'emblem-studio-lite' ), 'manage_options', 'emblem-studio-team', [ $this, 'route_team' ] );
+			add_submenu_page( 'emblem-studio', __( 'Team', 'emblem-studio-lite' ), __( 'Team', 'emblem-studio-lite' ), self::page_cap( 'emblem-studio-team' ), 'emblem-studio-team', [ $this, 'route_team' ] );
 		}
 		add_submenu_page(
 			'emblem-studio',
 			__( 'Settings', 'emblem-studio-lite' ),
 			__( 'Settings', 'emblem-studio-lite' ),
-			'manage_options',
+			self::page_cap( 'emblem-studio-settings' ),
 			'emblem-studio-settings',
 			[ $this, 'route_settings' ]
 		);
@@ -416,7 +435,7 @@ class Emblem_Studio_Admin {
 			'emblem-studio',
 			__( 'Privacy & Cookies', 'emblem-studio-lite' ),
 			__( 'Privacy & Cookies', 'emblem-studio-lite' ),
-			'manage_options',
+			self::page_cap( 'emblem-studio-privacy' ),
 			'emblem-studio-privacy',
 			[ $this, 'route_privacy' ]
 		);
@@ -425,7 +444,7 @@ class Emblem_Studio_Admin {
 				'emblem-studio',
 				$connected ? __( 'Account', 'emblem-studio-lite' ) : __( 'Connect', 'emblem-studio-lite' ),
 				$connected ? __( 'Account', 'emblem-studio-lite' ) : __( 'Connect', 'emblem-studio-lite' ),
-				'manage_options',
+				self::page_cap( 'emblem-studio-account' ),
 				'emblem-studio-account',
 				[ $this, 'route_account' ]
 			);
@@ -513,8 +532,8 @@ class Emblem_Studio_Admin {
 		}
 		check_ajax_referer( 'es_reorder_forms', 'nonce' );
 
-		$raw = isset( $_POST['ids'] ) && is_array( $_POST['ids'] ) ? $_POST['ids'] : [];
-		$ids = array_values( array_filter( array_map( 'intval', $raw ), function ( $v ) {
+		$raw = isset( $_POST['ids'] ) && is_array( $_POST['ids'] ) ? array_map( 'intval', wp_unslash( $_POST['ids'] ) ) : [];
+		$ids = array_values( array_filter( $raw, function ( $v ) {
 			return $v > 0;
 		} ) );
 		if ( empty( $ids ) ) {
@@ -531,7 +550,9 @@ class Emblem_Studio_Admin {
 		}
 		check_ajax_referer( 'es_check_asset', 'nonce' );
 
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw on purpose: the checks look for the code a save would strip. Nothing is stored or echoed.
 		$html = isset( $_POST['html'] ) ? (string) wp_unslash( $_POST['html'] ) : '';
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw on purpose: the checks look for the code a save would strip. Nothing is stored or echoed.
 		$css  = isset( $_POST['css'] ) ? (string) wp_unslash( $_POST['css'] ) : '';
 
 		wp_send_json_success( [ 'checks' => Emblem_Studio_Asset_Checks::run( $html, $css ) ] );
@@ -554,7 +575,7 @@ class Emblem_Studio_Admin {
 
 	public function handle_lock_beat(): void {
 		list( $form_id, $me, $token ) = $this->lock_request();
-		$held = Emblem_Studio_Locks::beat( $form_id, $me, $token, ! empty( $_POST['claim'] ) );
+		$held = Emblem_Studio_Locks::beat( $form_id, $me, $token, ! empty( $_POST['claim'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checked in lock_request() above.
 		$holder = $held ? 0 : Emblem_Studio_Locks::holder( $form_id );
 		wp_send_json_success( array_merge( [
 			'held'    => $held,
@@ -702,7 +723,7 @@ class Emblem_Studio_Admin {
 			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_save_design_system' );
-		$css = isset( $_POST['design_system_css'] ) ? (string) wp_unslash( $_POST['design_system_css'] ) : '';
+		$css = isset( $_POST['design_system_css'] ) ? (string) wp_unslash( $_POST['design_system_css'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Admin-authored CSS; the design system's save_css() runs it through the CSS sanitizer.
 		if ( class_exists( 'Emblem_Studio_Design_System' ) ) {
 			Emblem_Studio_Design_System::save_css( $css );
 		}
@@ -821,12 +842,12 @@ class Emblem_Studio_Admin {
 		}
 		check_admin_referer( 'es_import_forms' );
 
-		if ( empty( $_FILES['import_file']['tmp_name'] ) || ! is_uploaded_file( $_FILES['import_file']['tmp_name'] ) ) {
+		if ( empty( $_FILES['import_file']['tmp_name'] ) || ! is_uploaded_file( $_FILES['import_file']['tmp_name'] ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- tmp_name is the server's own upload path, checked by is_uploaded_file().
 			wp_safe_redirect( admin_url( 'admin.php?page=emblem-studio&import_error=missing_file' ) );
 			exit;
 		}
 
-		$contents = file_get_contents( $_FILES['import_file']['tmp_name'] );
+		$contents = file_get_contents( $_FILES['import_file']['tmp_name'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- tmp_name was checked by is_uploaded_file() above; the JSON is validated field by field on import.
 		if ( $contents === false || $contents === '' ) {
 			wp_safe_redirect( admin_url( 'admin.php?page=emblem-studio&import_error=unreadable' ) );
 			exit;
@@ -1099,16 +1120,18 @@ class Emblem_Studio_Admin {
 			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( 'es_save_settings' );
-		update_option( Emblem_Studio_FunnelKit::OPT_API_KEY,    sanitize_text_field( wp_unslash( $_POST['fk_api_key'] ?? '' ) ) );
-		$fk_secret = sanitize_text_field( wp_unslash( $_POST['fk_api_secret'] ?? '' ) );
-		if ( $fk_secret !== '' ) {
-			update_option( Emblem_Studio_FunnelKit::OPT_API_SECRET, $fk_secret );
+		if ( Emblem_Studio_FunnelKit::rest_fallback_available() ) {
+			update_option( Emblem_Studio_FunnelKit::OPT_API_KEY, sanitize_text_field( wp_unslash( $_POST['fk_api_key'] ?? '' ) ) );
+			$fk_secret = sanitize_text_field( wp_unslash( $_POST['fk_api_secret'] ?? '' ) );
+			if ( $fk_secret !== '' ) {
+				update_option( Emblem_Studio_FunnelKit::OPT_API_SECRET, $fk_secret );
+			}
+			update_option( Emblem_Studio_FunnelKit::OPT_API_BASE, esc_url_raw( wp_unslash( $_POST['fk_api_base'] ?? home_url() ) ) );
 		}
-		update_option( Emblem_Studio_FunnelKit::OPT_API_BASE,   esc_url_raw( wp_unslash( $_POST['fk_api_base'] ?? home_url() ) ) );
 		update_option( Emblem_Studio_Event_Recorder::OPT_DETECT_DATACENTER, ! empty( $_POST['detect_datacenter'] ) ? '1' : '0' );
 		update_option( Emblem_Studio_Event_Recorder::OPT_TRUST_PROXY, ! empty( $_POST['trust_proxy'] ) ? '1' : '0' );
 
-		$raw_ips = isset( $_POST['exclude_ips'] ) ? (string) wp_unslash( $_POST['exclude_ips'] ) : '';
+		$raw_ips = isset( $_POST['exclude_ips'] ) ? (string) wp_unslash( $_POST['exclude_ips'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each line is kept only if filter_var() accepts it as an IP, just below.
 		$ips     = [];
 		foreach ( preg_split( '/[\r\n,]+/', $raw_ips ) as $line ) {
 			$line = trim( $line );
@@ -1181,8 +1204,10 @@ class Emblem_Studio_Admin {
 		}
 		wp_enqueue_style( 'emblem-studio-admin', EMBLEM_STUDIO_URL . 'assets/admin.css', [], $this->asset_ver( 'assets/admin.css' ) );
 
-		$action = $_GET['action'] ?? '';
-		$page   = $_GET['page'] ?? '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameters; they only pick which scripts to load.
+		$action = sanitize_key( wp_unslash( $_GET['action'] ?? '' ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameters; they only pick which scripts to load.
+		$page   = sanitize_key( wp_unslash( $_GET['page'] ?? '' ) );
 		$is_editor = ( $page === 'emblem-studio-new' || $action === 'edit' );
 		if ( $is_editor ) {
 			$html_editor = wp_enqueue_code_editor( [ 'type' => 'text/html' ] );
@@ -1259,9 +1284,11 @@ class Emblem_Studio_Admin {
 	}
 
 	public function filter_admin_title( string $admin_title, string $title ): string {
-		if ( ( $_GET['page'] ?? '' ) !== 'emblem-studio' || ( $_GET['action'] ?? '' ) !== 'edit' ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameters; they only change the page title.
+		if ( sanitize_key( wp_unslash( $_GET['page'] ?? '' ) ) !== 'emblem-studio' || sanitize_key( wp_unslash( $_GET['action'] ?? '' ) ) !== 'edit' ) {
 			return $admin_title;
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameters; they only change the page title.
 		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
 		if ( $id <= 0 ) {
 			return $admin_title;
@@ -1275,7 +1302,7 @@ class Emblem_Studio_Admin {
 	}
 
 	private function maybe_embed( string $slug ): bool {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( self::page_cap( $slug ) ) ) {
 			return false;
 		}
 		if ( ! class_exists( 'Emblem_Studio_SaaS_Connector' ) ) {
@@ -1297,7 +1324,7 @@ class Emblem_Studio_Admin {
 		if ( $this->maybe_embed( 'emblem-studio' ) ) {
 			return;
 		}
-		$action = $_GET['action'] ?? '';
+		$action = sanitize_key( wp_unslash( $_GET['action'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameter; changes nothing.
 		if ( $action === 'edit' ) {
 			$this->render_edit();
 			return;
@@ -1309,7 +1336,7 @@ class Emblem_Studio_Admin {
 		if ( $this->maybe_embed( 'emblem-studio-new' ) ) {
 			return;
 		}
-		if ( ! empty( $_GET['blank'] ) ) {
+		if ( ! empty( $_GET['blank'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameter; changes nothing.
 			$this->render_edit();
 			return;
 		}
@@ -1324,7 +1351,7 @@ class Emblem_Studio_Admin {
 			return;
 		}
 		$valid_filters = [ 'all', 'active', 'inactive', 'scheduled', 'expired', 'archived', 'trash' ];
-		$filter        = isset( $_GET['filter'] ) ? sanitize_key( (string) $_GET['filter'] ) : 'all';
+		$filter        = isset( $_GET['filter'] ) ? sanitize_key( (string) wp_unslash( $_GET['filter'] ) ) : 'all'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameter; changes nothing.
 		if ( ! in_array( $filter, $valid_filters, true ) ) {
 			$filter = 'all';
 		}
@@ -1337,7 +1364,7 @@ class Emblem_Studio_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$id   = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
+		$id   = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display parameter; changes nothing.
 		$form = $id ? Emblem_Studio_Form_Repo::find( $id ) : null;
 
 		$lock_nonce        = wp_create_nonce( 'es_lock' );
@@ -1389,7 +1416,7 @@ class Emblem_Studio_Admin {
 			);
 		}
 
-		$name = Emblem_Studio_Form_Repo::clean_name( wp_unslash( $_POST['name'] ?? '' ) );
+		$name = Emblem_Studio_Form_Repo::clean_name( wp_unslash( $_POST['name'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- clean_name() strips control characters and caps the length; the name is escaped wherever it is printed.
 		if ( $name === '' ) {
 			$name = 'Untitled form';
 		}
@@ -1399,7 +1426,7 @@ class Emblem_Studio_Admin {
 		$lists = isset( $_POST['funnelkit_lists'] ) && is_array( $_POST['funnelkit_lists'] )
 			? array_map( 'intval', $_POST['funnelkit_lists'] )
 			: [];
-		$tags_csv = wp_unslash( $_POST['funnelkit_tags_csv'] ?? '' );
+		$tags_csv = sanitize_text_field( wp_unslash( $_POST['funnelkit_tags_csv'] ?? '' ) );
 		$tags     = array_values( array_filter( array_map( 'trim', preg_split( '/,/', $tags_csv ) ?: [] ) ) );
 
 		$types = isset( $_POST['form_types'] ) && is_array( $_POST['form_types'] )
@@ -1410,9 +1437,11 @@ class Emblem_Studio_Admin {
 			return str_replace( '-', '_', $shell );
 		};
 		$pick_array = function ( string $name, string $cast ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 			if ( ! isset( $_POST[ $name ] ) || ! is_array( $_POST[ $name ] ) ) {
 				return [];
 			}
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ). Each value is cast with intval() or sanitize_key() on the next line.
 			$values = wp_unslash( $_POST[ $name ] );
 			return $cast === 'int'
 				? array_map( 'intval', $values )
@@ -1422,11 +1451,15 @@ class Emblem_Studio_Admin {
 			$k = $shell_to_key( $shell );
 			$legacy_prefix = ( $shell === 'popup-auto' ) ? 'auto' : null;
 			$pick = function ( string $base, $default ) use ( $k, $legacy_prefix ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				if ( isset( $_POST[ $k . '_' . $base ] ) ) {
-					return $_POST[ $k . '_' . $base ];
+					// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
+					return sanitize_text_field( wp_unslash( $_POST[ $k . '_' . $base ] ) );
 				}
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				if ( $legacy_prefix !== null && isset( $_POST[ $legacy_prefix . '_' . $base ] ) ) {
-					return $_POST[ $legacy_prefix . '_' . $base ];
+					// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
+					return sanitize_text_field( wp_unslash( $_POST[ $legacy_prefix . '_' . $base ] ) );
 				}
 				return $default;
 			};
@@ -1441,10 +1474,13 @@ class Emblem_Studio_Admin {
 				'exit_window_autofire' => ! empty( $pick( 'exit_window_autofire', null ) ),
 			];
 			if ( $shell === 'ribbon' ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				$out['position'] = sanitize_key( (string) ( $_POST['ribbon_position'] ?? 'top' ) );
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				$out['sticky']   = ! empty( $_POST['ribbon_sticky'] );
 			}
 			if ( $shell === 'slide-in' ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				$out['corner'] = sanitize_key( (string) ( $_POST['slide_in_corner'] ?? 'bottom-right' ) );
 			}
 			$out['close_button']       = ! empty( $pick( 'close_button', null ) );
@@ -1457,28 +1493,40 @@ class Emblem_Studio_Admin {
 			$legacy_keyless = ( $shell === 'popup-auto' );
 			$name = function ( string $side, string $key ) use ( $k, $legacy_keyless ) {
 				$candidate = 'display_' . $k . '_' . $side . '_' . $key;
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				if ( isset( $_POST[ $candidate ] ) ) {
 					return $candidate;
 				}
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				if ( $legacy_keyless && isset( $_POST[ 'display_' . $side . '_' . $key ] ) ) {
 					return 'display_' . $side . '_' . $key;
 				}
 				return $candidate;
 			};
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 			$show_mode = isset( $_POST[ 'display_' . $k . '_show_mode' ] )
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				? sanitize_key( (string) $_POST[ 'display_' . $k . '_show_mode' ] )
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				: ( $legacy_keyless ? sanitize_key( (string) ( $_POST['display_show_mode'] ?? 'all' ) ) : 'all' );
-			$visitor_logged_in_raw = $_POST[ 'display_' . $k . '_visitor_logged_in' ] ?? 'any';
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
+			$visitor_logged_in_raw = sanitize_key( wp_unslash( $_POST[ 'display_' . $k . '_visitor_logged_in' ] ?? 'any' ) );
 			$visitor_logged_in     = sanitize_key( (string) $visitor_logged_in_raw );
 			$visitor_roles         = $pick_array( 'display_' . $k . '_visitor_roles', 'key' );
-			$visitor_state_raw     = $_POST[ 'display_' . $k . '_visitor_state' ] ?? 'any';
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
+			$visitor_state_raw     = sanitize_key( wp_unslash( $_POST[ 'display_' . $k . '_visitor_state' ] ?? 'any' ) );
 			$visitor_state         = sanitize_key( (string) $visitor_state_raw );
 			$schedule_days         = $pick_array( 'display_' . $k . '_schedule_days', 'int' );
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 			$schedule_start        = isset( $_POST[ 'display_' . $k . '_schedule_start_time' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'display_' . $k . '_schedule_start_time' ] ) ) : '';
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 			$schedule_end          = isset( $_POST[ 'display_' . $k . '_schedule_end_time' ] )   ? sanitize_text_field( wp_unslash( $_POST[ 'display_' . $k . '_schedule_end_time' ] ) )   : '';
 			$source_tags = [];
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ). Each element is cleaned in the loop below with sanitize_key() / sanitize_text_field().
 			$src_keys    = isset( $_POST[ 'display_' . $k . '_source_tag_key' ] ) && is_array( $_POST[ 'display_' . $k . '_source_tag_key' ] ) ? array_values( wp_unslash( $_POST[ 'display_' . $k . '_source_tag_key' ] ) ) : [];
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ). Each element is cleaned in the loop below with sanitize_key() / sanitize_text_field().
 			$src_ops     = isset( $_POST[ 'display_' . $k . '_source_tag_op' ] ) && is_array( $_POST[ 'display_' . $k . '_source_tag_op' ] ) ? array_values( wp_unslash( $_POST[ 'display_' . $k . '_source_tag_op' ] ) ) : [];
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ). Each element is cleaned in the loop below with sanitize_key() / sanitize_text_field().
 			$src_values  = isset( $_POST[ 'display_' . $k . '_source_tag_value' ] ) && is_array( $_POST[ 'display_' . $k . '_source_tag_value' ] ) ? array_values( wp_unslash( $_POST[ 'display_' . $k . '_source_tag_value' ] ) ) : [];
 			foreach ( $src_keys as $i => $src_key ) {
 				$source_tags[] = [
@@ -1488,15 +1536,18 @@ class Emblem_Studio_Admin {
 				];
 			}
 			$visitor_source = [
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				'mode'     => sanitize_key( (string) ( $_POST[ 'display_' . $k . '_source_mode' ] ?? 'any' ) ),
 				'channels' => $pick_array( 'display_' . $k . '_source_channels', 'key' ),
 				'tags'     => $source_tags,
 			];
 			$urls_for = function ( string $side ) use ( $name ) {
 				$field = $name( $side, 'urls' );
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 				if ( ! isset( $_POST[ $field ] ) ) {
 					return [];
 				}
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ). URL patterns; Emblem_Studio_Display_Rules::sanitize() normalises each one on save.
 				$raw = (string) wp_unslash( $_POST[ $field ] );
 				$lines = preg_split( '/\r\n|\r|\n/', $raw );
 				return array_values( array_filter( array_map( 'trim', (array) $lines ), function ( $s ) { return $s !== ''; } ) );
@@ -1540,6 +1591,7 @@ class Emblem_Studio_Admin {
 				return $rules;
 			}
 			$key         = $shell_to_key( $shell );
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Runs inside handle_save(), after check_admin_referer( 'es_save_form' ).
 			$preset_id   = isset( $_POST[ 'display_' . $key . '_preset_id' ] ) ? (int) $_POST[ 'display_' . $key . '_preset_id' ] : 0;
 			$preset      = $preset_id ? Emblem_Studio_Preset_Repo::find( $preset_id ) : null;
 			if ( $preset ) {
@@ -1561,7 +1613,7 @@ class Emblem_Studio_Admin {
 
 		$mapping = [];
 		if ( ! empty( $_POST['field_mapping_json'] ) ) {
-			$decoded = json_decode( wp_unslash( (string) $_POST['field_mapping_json'] ), true );
+			$decoded = json_decode( wp_unslash( (string) $_POST['field_mapping_json'] ), true ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON object; Emblem_Studio_Form_Repo::save() sanitizes every key and value.
 			if ( is_array( $decoded ) ) {
 				$mapping = $decoded;
 			}
@@ -1581,10 +1633,12 @@ class Emblem_Studio_Admin {
 		$data = [
 			'name'                 => $name,
 			'slug'                 => $slug,
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Asset HTML; Emblem_Studio_Form_Repo::save() runs it through Emblem_Studio_HTML_Sanitizer::sanitize().
 			'html'                 => $ab_running ? ( $frozen_html ?? '' ) : wp_unslash( $_POST['html'] ?? '' ),
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Asset CSS; Emblem_Studio_Form_Repo::save() runs it through Emblem_Studio_HTML_Sanitizer::sanitize_css().
 			'css'                  => $ab_running ? ( $frozen_css ?? '' )  : wp_unslash( $_POST['css'] ?? '' ),
-			'status'               => sanitize_text_field( $_POST['status'] ?? 'inactive' ),
-			'success_mode'         => sanitize_text_field( $_POST['success_mode'] ?? 'inline_state' ),
+			'status'               => sanitize_text_field( wp_unslash( $_POST['status'] ?? 'inactive' ) ),
+			'success_mode'         => sanitize_text_field( wp_unslash( $_POST['success_mode'] ?? 'inline_state' ) ),
 			'success_message'      => wp_kses_post( wp_unslash( $_POST['success_message'] ?? '' ) ),
 			'success_redirect_url' => esc_url_raw( wp_unslash( $_POST['success_redirect_url'] ?? '' ) ),
 			'funnelkit_lists'      => $lists,
@@ -1598,8 +1652,8 @@ class Emblem_Studio_Admin {
 			'popup_max_width'      => isset( $_POST['popup_max_width'] ) ? (int) $_POST['popup_max_width'] : 720,
 			'popup_fullscreen'     => ! empty( $_POST['popup_fullscreen'] ) ? 1 : 0,
 			'popup_close_theme'    => Emblem_Studio_Form_Repo::close_theme( sanitize_key( (string) ( $_POST['popup_close_theme'] ?? 'auto' ) ), 'dark' ),
-			'active_from'          => isset( $_POST['active_from'] )  ? wp_unslash( $_POST['active_from'] )  : '',
-			'active_until'         => isset( $_POST['active_until'] ) ? wp_unslash( $_POST['active_until'] ) : '',
+			'active_from'          => isset( $_POST['active_from'] )  ? sanitize_text_field( wp_unslash( $_POST['active_from'] ) )  : '',
+			'active_until'         => isset( $_POST['active_until'] ) ? sanitize_text_field( wp_unslash( $_POST['active_until'] ) ) : '',
 		];
 
 		if ( $id ) {
@@ -1639,7 +1693,7 @@ class Emblem_Studio_Admin {
 
 		if ( isset( $_POST['webhooks'] ) && is_array( $_POST['webhooks'] ) ) {
 			$raw_hooks = [];
-			foreach ( $_POST['webhooks'] as $row ) {
+			foreach ( $_POST['webhooks'] as $row ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Each field is unslashed below; the webhooks sanitize_array() cleans the rows on save.
 				if ( ! is_array( $row ) ) {
 					continue;
 				}
@@ -1656,7 +1710,7 @@ class Emblem_Studio_Admin {
 		}
 
 		if ( class_exists( 'Emblem_Studio_Connections' ) && isset( $_POST['connections'] ) && is_array( $_POST['connections'] ) ) {
-			$conn = wp_unslash( $_POST['connections'] );
+			$conn = wp_unslash( $_POST['connections'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is cast or allow-listed just below, then cleaned again by the connections sanitize().
 			$data['connections'] = [
 				'suppress'      => isset( $conn['suppress'] ) && is_array( $conn['suppress'] ) ? array_map( 'intval', $conn['suppress'] ) : [],
 				'mutual'        => ! empty( $conn['mutual'] ),
@@ -1667,11 +1721,12 @@ class Emblem_Studio_Admin {
 			$data['connections'] = [];
 		}
 
+
 		$new_id = Emblem_Studio_Form_Repo::save( $data, $id ?: null );
 
 		if ( $new_id > 0 && class_exists( 'Emblem_Studio_Form_Schedule' ) && Emblem_Studio_Caps::has( 'schedule_window' ) && isset( $_POST['periods'] ) && is_array( $_POST['periods'] ) ) {
 			$periods_in = [];
-			foreach ( wp_unslash( $_POST['periods'] ) as $row ) {
+			foreach ( wp_unslash( $_POST['periods'] ) as $row ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Both fields of each row are sanitized just below.
 				if ( ! is_array( $row ) ) {
 					continue;
 				}
@@ -1698,7 +1753,7 @@ class Emblem_Studio_Admin {
 		if ( $new_id > 0 && ! $started_test && $ab_running && isset( $_POST['variants'] ) && is_array( $_POST['variants'] ) ) {
 			$variants_in = [];
 			foreach ( [ 'A', 'B' ] as $slot ) {
-				$src = $_POST['variants'][ $slot ] ?? null;
+				$src = $_POST['variants'][ $slot ] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- html/css are unslashed below; the A/B save_variants() runs them through Emblem_Studio_HTML_Sanitizer.
 				if ( ! is_array( $src ) ) {
 					continue;
 				}
@@ -1713,7 +1768,7 @@ class Emblem_Studio_Admin {
 		}
 
 		if ( $new_id > 0 && $ab_running && isset( $_POST['test_config'] ) && is_array( $_POST['test_config'] ) ) {
-			$tc = $_POST['test_config'];
+			$tc = $_POST['test_config']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Fields are unslashed below; the A/B save_test_config() casts and clamps each one.
 			$test_data = [
 				'auto_declare' => ! empty( $tc['auto_declare'] ),
 			];
@@ -1830,7 +1885,7 @@ class Emblem_Studio_Admin {
 		if ( $id ) {
 			Emblem_Studio_Form_Repo::restore( $id );
 		}
-		if ( $id && 'edit' === ( $_GET['back'] ?? '' ) ) {
+		if ( $id && 'edit' === sanitize_key( wp_unslash( $_GET['back'] ?? '' ) ) ) {
 			wp_safe_redirect( admin_url( 'admin.php?page=emblem-studio&action=edit&id=' . $id . '&untrashed=1' ) );
 			exit;
 		}

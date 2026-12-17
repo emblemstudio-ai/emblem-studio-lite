@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads the plugin's own forms table; the result is cached in a transient that Form_Repo clears on every save.
+
 class Emblem_Studio_Display_Rules {
 
 	public static function is_admin_frame(): bool {
@@ -11,10 +13,10 @@ class Emblem_Studio_Display_Rules {
 		}
 
 		$dest = isset( $_SERVER['HTTP_SEC_FETCH_DEST'] )
-			? strtolower( trim( (string) wp_unslash( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ) )
+			? strtolower( trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ) ) )
 			: '';
 		$referer = isset( $_SERVER['HTTP_REFERER'] )
-			? strtolower( trim( (string) wp_unslash( $_SERVER['HTTP_REFERER'] ) ) )
+			? strtolower( trim( esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) ) )
 			: '';
 
 		if ( ( 'iframe' === $dest || 'frame' === $dest ) && '' !== $referer ) {
@@ -416,7 +418,7 @@ class Emblem_Studio_Display_Rules {
 	}
 
 	public static function ensure_visitor_cookie(): void {
-		if ( ( $_COOKIE[ self::VISITOR_COOKIE ] ?? '' ) !== '1' || headers_sent() ) {
+		if ( sanitize_text_field( wp_unslash( $_COOKIE[ self::VISITOR_COOKIE ] ?? '' ) ) !== '1' || headers_sent() ) {
 			return;
 		}
 		setcookie( self::VISITOR_COOKIE, '', [
@@ -439,7 +441,7 @@ class Emblem_Studio_Display_Rules {
 		global $wpdb;
 		$t = Emblem_Studio_Install::table( 'forms' );
 		$rows = $wpdb->get_col(
-			"SELECT display_rules FROM $t WHERE trashed_at IS NULL AND archived_at IS NULL AND status = 'active' AND display_rules IS NOT NULL AND display_rules <> ''"
+			$wpdb->prepare( "SELECT display_rules FROM %i WHERE trashed_at IS NULL AND archived_at IS NULL AND status = 'active' AND display_rules IS NOT NULL AND display_rules <> ''", $t )
 		);
 		$any = false;
 		foreach ( (array) $rows as $json ) {
@@ -510,7 +512,7 @@ class Emblem_Studio_Display_Rules {
 	}
 
 	private static function url_matches( array $patterns ): bool {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '/';
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared against the stored URL patterns, never stored or printed; sanitize_text_field() would strip %xx sequences and break the match.
 		return self::url_pattern_matches( $patterns, $uri );
 	}
 

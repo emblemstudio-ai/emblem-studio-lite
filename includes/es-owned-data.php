@@ -12,6 +12,7 @@ return [
 		'es_postdecouple_cfg',
 		'emblem_studio_fk_api_key',
 		'emblem_studio_fk_api_secret',
+		'emblem_studio_klaviyo',
 	],
 
 	'option_prefixes'   => [ 'emblem_studio_', 'emblemstudio_', 'optin_studio_' ],
@@ -25,6 +26,7 @@ return [
 		'es_saas_pull_lead_deletions_after',
 		'es_saas_pull_leads_after',
 		'es_saas_pull_stats_after',
+		'es_saas_pull_summary_after',
 		'es_saas_stats_reset_at',
 		'ess_connection',
 		'ess_embed_copy',

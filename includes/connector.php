@@ -4,6 +4,8 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Syncs rows in the plugin's own custom tables (forms, presets, events, leads) with Emblem Studio; the object cache does not cover them.
+
 final class Emblem_Studio_SaaS_Connector
 {
     const VERSION = EMBLEM_STUDIO_VERSION;
@@ -70,13 +72,13 @@ final class Emblem_Studio_SaaS_Connector
         add_action(self::POSTDECOUPLE_HOOK, [__CLASS__, 'run_postdecouple_pull']);
         add_action('update_option_timezone_string', [__CLASS__, 'push_timezone']);
         add_action('update_option_gmt_offset', [__CLASS__, 'push_timezone']);
-        add_filter('es_live_values_watch_list', [__CLASS__, 'live_values_watch_list']);
-        add_action('es_live_values_measured', [__CLASS__, 'push_live_values'], 10, 2);
-        add_action('es_purchases_ready', [__CLASS__, 'push_purchases']);
-        add_action('es_erasure_ready', [__CLASS__, 'push_erasures']);
-        add_filter('es_recent_orders_wanted', [__CLASS__, 'recent_orders_wanted']);
-        add_action('es_recent_orders_ready', [__CLASS__, 'push_recent_orders']);
-        add_filter('es_no_delay_urls', [__CLASS__, 'no_delay_urls']);
+        add_filter('emblem_studio_live_values_watch_list', [__CLASS__, 'live_values_watch_list']);
+        add_action('emblem_studio_live_values_measured', [__CLASS__, 'push_live_values'], 10, 2);
+        add_action('emblem_studio_purchases_ready', [__CLASS__, 'push_purchases']);
+        add_action('emblem_studio_erasure_ready', [__CLASS__, 'push_erasures']);
+        add_filter('emblem_studio_recent_orders_wanted', [__CLASS__, 'recent_orders_wanted']);
+        add_action('emblem_studio_recent_orders_ready', [__CLASS__, 'push_recent_orders']);
+        add_filter('emblem_studio_no_delay_urls', [__CLASS__, 'no_delay_urls']);
     }
 
     public static function no_delay_urls($urls): array
@@ -329,12 +331,11 @@ final class Emblem_Studio_SaaS_Connector
 
         $path = self::PAGE_MAP[$slug] ?? 'assets';
 
-        // phpcs:disable WordPress.Security.NonceVerification.Recommended
-        if ($slug === 'emblem-studio' && ($_GET['action'] ?? '') === 'edit' && ! empty($_GET['id'])) {
-            $path = 'assets/'.(int) $_GET['id'];
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display filter; changes nothing.
+        if ($slug === 'emblem-studio' && sanitize_key(wp_unslash($_GET['action'] ?? '')) === 'edit' && ! empty($_GET['id'])) {
+            $path = 'assets/'.(int) $_GET['id']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display filter; changes nothing.
         }
-        $editor = ($_GET['es-inspect'] ?? '') === 'open';
-        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+        $editor = sanitize_key(wp_unslash($_GET['es-inspect'] ?? '')) === 'open'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display filter; changes nothing.
 
         $code = $session['code'] ?: ($cfg['code'] ?: '');
         self::render_embed($cfg['api_base'], $code, $path, (string) $session['embed_token'], $editor);
@@ -659,6 +660,7 @@ final class Emblem_Studio_SaaS_Connector
                     <?php echo self::decouple_form_html(); // phpcs:ignore ?>
                 <?php endif; ?>
             </div>
+            <?php Emblem_Studio_Consent_Check::render(self::nothing_live() ? null : home_url('/')); ?>
         </div>
         <?php
     }
@@ -946,8 +948,7 @@ final class Emblem_Studio_SaaS_Connector
             return 0;
         }
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is a prefixed constant name.
-        return (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE id > %d", $after));
+        return (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE id > %d', $table, $after));
     }
 
     private static function mirror_batch(array $cfg, array $state, string $kind, string $path, string $next_stage): ?array
@@ -968,12 +969,7 @@ final class Emblem_Studio_SaaS_Connector
 
         $origin_col = $kind === 'events' ? 'saas_event_id' : 'saas_lead_id';
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table/$cols/$origin_col are constant names.
-        $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT {$cols} FROM {$table} WHERE id > %d AND {$origin_col} IS NULL ORDER BY id ASC LIMIT %d",
-            (int) $state['last_id'],
-            self::IMPORT_BATCH
-        ));
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT {$cols} FROM %i WHERE id > %d AND %i IS NULL ORDER BY id ASC LIMIT %d", $table, (int) $state['last_id'], $origin_col, self::IMPORT_BATCH)); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $cols is one of two fixed column lists chosen just above; the table and origin column go in through %i.
 
         if (empty($rows)) {
             $state['stage']   = $next_stage;
@@ -1000,6 +996,34 @@ final class Emblem_Studio_SaaS_Connector
 
         $state['last_id'] = $last;
         $state['done']    = (int) $state['done'] + count($items);
+
+        return $state;
+    }
+
+    private static function mirror_summaries(array $cfg, array $state): ?array
+    {
+        if (! class_exists('Emblem_Studio_Stats_Summary')) {
+            $state['stage']   = 'leads';
+            $state['last_id'] = 0;
+
+            return $state;
+        }
+        $batch = Emblem_Studio_Stats_Summary::export_days((string) ($state['summary_after'] ?? ''));
+        if ($batch['days']) {
+            $ok = self::mirror_post(rtrim($cfg['api_base'], '/') . '/v1/embed/summaries', [
+                'site_id' => $cfg['site_id'],
+                'token'   => $cfg['site_token'],
+                'days'    => $batch['days'],
+            ]);
+            if (! $ok) {
+                return null;
+            }
+        }
+        $state['summary_after'] = $batch['last'];
+        if ($batch['done']) {
+            $state['stage']   = 'leads';
+            $state['last_id'] = 0;
+        }
 
         return $state;
     }
@@ -1047,6 +1071,7 @@ final class Emblem_Studio_SaaS_Connector
         self::pull_assets($cfg);
         self::pull_presets($cfg);
         self::pull_stats($cfg);
+        self::pull_summaries($cfg);
         self::pull_leads($cfg);
         self::pull_lead_deletions($cfg);
         self::push_purchases();
@@ -1288,7 +1313,10 @@ final class Emblem_Studio_SaaS_Connector
                 return $state;
 
             case 'stats':
-                return self::mirror_batch($cfg, $state, 'events', '/v1/embed/stats', 'leads');
+                return self::mirror_batch($cfg, $state, 'events', '/v1/embed/stats', 'summaries');
+
+            case 'summaries':
+                return self::mirror_summaries($cfg, $state);
 
             case 'leads':
                 return self::mirror_batch($cfg, $state, 'leads', '/v1/embed/leads', 'pull');
@@ -1411,10 +1439,10 @@ final class Emblem_Studio_SaaS_Connector
             $wp_form_id = isset($a['wp_form_id']) ? (int) $a['wp_form_id'] : 0;
 
             $local_id = 0;
-            if ($wp_form_id && (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t} WHERE id = %d", $wp_form_id)) === $wp_form_id) {
+            if ($wp_form_id && (int) $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE id = %d', $t, $wp_form_id)) === $wp_form_id) {
                 $local_id = $wp_form_id;
             } else {
-                $local_id = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t} WHERE saas_form_id = %d", $saas_id));
+                $local_id = (int) $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE saas_form_id = %d', $t, $saas_id));
             }
 
             $auto       = ['popup-auto', 'ribbon', 'slide-in'];
@@ -1475,8 +1503,7 @@ final class Emblem_Studio_SaaS_Connector
                 $received[] = (int) $a['saas_form_id'];
             }
         }
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $t is a prefixed constant name.
-        foreach ($received === [] ? [] : (array) $wpdb->get_results("SELECT id, saas_form_id FROM {$t} WHERE saas_form_id IS NOT NULL AND trashed_at IS NULL") as $row) {
+        foreach ($received === [] ? [] : (array) $wpdb->get_results($wpdb->prepare('SELECT id, saas_form_id FROM %i WHERE saas_form_id IS NOT NULL AND trashed_at IS NULL', $t)) as $row) {
             if (! in_array((int) $row->saas_form_id, $received, true)) {
                 Emblem_Studio_Form_Repo::trash((int) $row->id);
             }
@@ -1517,10 +1544,10 @@ final class Emblem_Studio_SaaS_Connector
             $wp_preset_id = isset($p['wp_preset_id']) ? (int) $p['wp_preset_id'] : 0;
 
             $local_id = 0;
-            if ($wp_preset_id && (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t} WHERE id = %d", $wp_preset_id)) === $wp_preset_id) {
+            if ($wp_preset_id && (int) $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE id = %d', $t, $wp_preset_id)) === $wp_preset_id) {
                 $local_id = $wp_preset_id;
             } else {
-                $local_id = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t} WHERE saas_preset_id = %d", $saas_id));
+                $local_id = (int) $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE saas_preset_id = %d', $t, $saas_id));
             }
 
             $fields = [
@@ -1535,8 +1562,7 @@ final class Emblem_Studio_SaaS_Connector
             }
         }
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $t is a prefixed constant name.
-        foreach ((array) $wpdb->get_results("SELECT id, saas_preset_id FROM {$t} WHERE saas_preset_id IS NOT NULL") as $row) {
+        foreach ((array) $wpdb->get_results($wpdb->prepare('SELECT id, saas_preset_id FROM %i WHERE saas_preset_id IS NOT NULL', $t)) as $row) {
             if (! in_array((int) $row->saas_preset_id, $received, true)) {
                 Emblem_Studio_Preset_Repo::delete((int) $row->id);
             }
@@ -1555,12 +1581,12 @@ final class Emblem_Studio_SaaS_Connector
         } else {
             global $wpdb;
             $events = $wpdb->prefix . 'emblemstudio_events';
-            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant table name.
-            $wpdb->query("TRUNCATE TABLE {$events}");
+            $wpdb->query($wpdb->prepare('TRUNCATE TABLE %i', $events));
         }
 
         update_option('es_saas_stats_reset_at', $mark, false);
         update_option('es_saas_pull_stats_after', 0, false);
+        update_option('es_saas_pull_summary_after', '', false);
 
         return 0;
     }
@@ -1586,7 +1612,7 @@ final class Emblem_Studio_SaaS_Connector
                 return true;
             }
             $wpdb->suppress_errors(true);
-            $earliest = [];
+            $added_ids = [];
             foreach ($data['events'] as $e) {
                 $form_id = $map[(int) ($e['saas_form_id'] ?? 0)] ?? 0;
                 if (! $form_id || empty($e['saas_event_id'])) {
@@ -1608,17 +1634,47 @@ final class Emblem_Studio_SaaS_Connector
                     'visitor'       => $e['visitor'] ?? null,
                     'created_at'    => $created,
                 ]);
-                if ($added && (! isset($earliest[$form_id]) || $created < $earliest[$form_id])) {
-                    $earliest[$form_id] = $created;
+                if ($added) {
+                    $added_ids[] = (int) $wpdb->insert_id;
                 }
             }
             $wpdb->suppress_errors(false);
-            if ($earliest && class_exists('Emblem_Studio_Stats_Summary')) {
-                Emblem_Studio_Stats_Summary::rewind($earliest);
+            if ($added_ids && class_exists('Emblem_Studio_Stats_Summary')) {
+                Emblem_Studio_Stats_Summary::add_events($added_ids);
             }
             $after = (int) ($data['last_id'] ?? $after);
             update_option('es_saas_pull_stats_after', $after, false);
             if (count($data['events']) < 500) {
+                return true;
+            }
+        } while ($deadline === null || time() < $deadline);
+
+        return false;
+    }
+
+    private static function pull_summaries(array $cfg, ?int $deadline = null): bool
+    {
+        $map = self::saas_form_map();
+        if (empty($map) || ! class_exists('Emblem_Studio_Stats_Summary')) {
+            return true;
+        }
+        do {
+            $after = (string) get_option('es_saas_pull_summary_after', '');
+            $data  = self::pull_post($cfg, '/v1/embed/export/summaries', ['after' => $after]);
+            if (! is_array($data)) {
+                return true;
+            }
+            $mark = (string) get_option('es_saas_stats_reset_at', '');
+            self::apply_stats_reset($data, (int) get_option('es_saas_pull_stats_after', 0));
+            if ((string) get_option('es_saas_stats_reset_at', '') !== $mark) {
+                continue;
+            }
+            $days = is_array($data['days'] ?? null) ? $data['days'] : [];
+            if ($days) {
+                Emblem_Studio_Stats_Summary::import_days($days, $map);
+            }
+            update_option('es_saas_pull_summary_after', (string) ($data['last'] ?? $after), false);
+            if (! empty($data['done'])) {
                 return true;
             }
         } while ($deadline === null || time() < $deadline);
@@ -1673,7 +1729,8 @@ final class Emblem_Studio_SaaS_Connector
 
                 if ($inserted === false && $signals !== null) {
                     $wpdb->query($wpdb->prepare(
-                        "UPDATE $leads SET bot_signals = %s WHERE saas_lead_id = %d AND bot_signals IS NULL",
+                        'UPDATE %i SET bot_signals = %s WHERE saas_lead_id = %d AND bot_signals IS NULL',
+                        $leads,
                         $signals,
                         (int) $l['saas_lead_id']
                     ));
@@ -1721,8 +1778,7 @@ final class Emblem_Studio_SaaS_Connector
         global $wpdb;
         $t   = $wpdb->prefix . 'emblemstudio_forms';
         $map = [];
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $t is a prefixed constant name.
-        foreach ((array) $wpdb->get_results("SELECT id, saas_form_id FROM {$t} WHERE saas_form_id IS NOT NULL") as $row) {
+        foreach ((array) $wpdb->get_results($wpdb->prepare('SELECT id, saas_form_id FROM %i WHERE saas_form_id IS NOT NULL', $t)) as $row) {
             $map[(int) $row->saas_form_id] = (int) $row->id;
         }
 
@@ -1740,7 +1796,7 @@ final class Emblem_Studio_SaaS_Connector
         $slug = $base;
         $n    = 2;
         while (true) {
-            $hit = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t} WHERE slug = %s LIMIT 1", $slug));
+            $hit = (int) $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE slug = %s LIMIT 1', $t, $slug));
             if ($hit === 0 || $hit === $own_id) {
                 return $slug;
             }
@@ -1840,7 +1896,10 @@ final class Emblem_Studio_SaaS_Connector
                         $state['stage'] = 'stats';
                         break;
                     case 'stats':
-                        $state['stage'] = self::pull_stats($cfg, $deadline) ? 'leads' : 'stats';
+                        $state['stage'] = self::pull_stats($cfg, $deadline) ? 'summaries' : 'stats';
+                        break;
+                    case 'summaries':
+                        $state['stage'] = self::pull_summaries($cfg, $deadline) ? 'leads' : 'summaries';
                         break;
                     case 'leads':
                         $state['stage'] = self::pull_leads($cfg, $deadline) ? 'done' : 'leads';
@@ -1887,7 +1946,7 @@ final class Emblem_Studio_SaaS_Connector
         if (! $screen || strpos((string) $screen->id, 'emblem-studio') === false) {
             return;
         }
-        if (isset($_GET['page']) && $_GET['page'] === 'emblem-studio-account') {
+        if (isset($_GET['page']) && sanitize_key(wp_unslash($_GET['page'])) === 'emblem-studio-account') { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display filter; changes nothing.
             return;
         }
         $url = admin_url('admin.php?page=emblem-studio-account');
@@ -1925,7 +1984,7 @@ final class Emblem_Studio_SaaS_Connector
         if (is_admin() || is_feed() || is_embed()) {
             return;
         }
-        if (! empty($_GET['es_preview'])) {
+        if (! empty($_GET['es_preview'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of which page this is; changes nothing.
             return;
         }
 

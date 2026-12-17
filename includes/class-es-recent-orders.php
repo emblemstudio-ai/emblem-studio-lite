@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Emblem_Studio_Recent_Orders {
 
-	const HOOK_READY = 'es_recent_orders_ready';
+	const HOOK_READY = 'emblem_studio_recent_orders_ready';
 
 	const HOOK_PUSH = 'es_recent_orders_push';
 
@@ -29,7 +29,7 @@ class Emblem_Studio_Recent_Orders {
 	}
 
 	public static function wanted(): bool {
-		return (bool) apply_filters( 'es_recent_orders_wanted', false );
+		return (bool) apply_filters( 'emblem_studio_recent_orders_wanted', false );
 	}
 
 	public static function record( $order_id ): void {
@@ -190,6 +190,6 @@ class Emblem_Studio_Recent_Orders {
 	}
 
 	public static function fire_ready(): void {
-		do_action( self::HOOK_READY );
+		do_action( self::HOOK_READY ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hook name is the class constant, which starts with emblem_studio_.
 	}
 }

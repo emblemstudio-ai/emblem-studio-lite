@@ -2,6 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template included inside a method; these variables are local to it.
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only display filters and post-redirect notice flags; this template changes nothing.
 /** @var ?object $form */
 $is_new = empty( $form );
 $es_trashed = ! $is_new && ! empty( $form->trashed_at );
@@ -1126,6 +1128,7 @@ $check_groups = [
 			</div>
 
 		</div>
+
 
 		</section>
 

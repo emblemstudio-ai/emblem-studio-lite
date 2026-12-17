@@ -78,7 +78,7 @@ final class Emblem_Studio_FunnelKit_Form_Feed {
 		if ( ! class_exists( 'Emblem_Studio_SaaS_Connector' ) || ! Emblem_Studio_SaaS_Connector::is_connected() ) {
 			return;
 		}
-		$page = isset( $_GET['page'] ) ? sanitize_key( (string) $_GET['page'] ) : '';
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( (string) $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display filter; changes nothing. It only tells which admin screen is loading.
 		if ( ! in_array( $page, [ 'autonami', 'bwfan' ], true ) ) {
 			return;
 		}

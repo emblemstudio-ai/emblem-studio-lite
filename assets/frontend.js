@@ -469,7 +469,10 @@
 			body.append('vid', esVisitorId());
 			body.append('type', shell);
 			appendSource(body);
-			fetch(ajax, { method: 'POST', body: body, credentials: 'same-origin', keepalive: true });
+			const recorded = fetch(ajax, { method: 'POST', body: body, credentials: 'same-origin', keepalive: true });
+			if (action === 'es_view' && !body.get('vid')) {
+				recorded.then(r => r.json()).then(j => esHoldReceipt(j.data.receipt)).catch(() => {});
+			}
 		} catch (e) { }
 	}
 
@@ -602,54 +605,232 @@
 		return m ? decodeURIComponent(m[1]) : '';
 	}
 
-	let _esAnalyticsConsent = true;
-	let _esPendingVisitorWrite = null;
+	const ES_SRC_KEY = 'es_src';
+	const esHost = window.EmblemStudio = window.EmblemStudio || {};
+	const esConsentCheck = window.frameElement?.hasAttribute('data-es-consent-check');
+	let esHostChoice = typeof esHost.analyticsConsent === 'boolean' ? esHost.analyticsConsent : undefined;
+	let esWpEvent;
+	let _esAnalyticsConsent;
+	let _esNeedsFreshVisitorId = false;
 	let _esVid = null;
-	function esWriteVisitorCookie(value) {
-		if (_esAnalyticsConsent) {
-			try { document.cookie = 'esf_visitor=' + value + '; max-age=2592000; path=/; samesite=lax'; } catch (e) { }
-		} else {
-			_esPendingVisitorWrite = value;
-		}
-	}
-	function esApplyAnalyticsConsent(granted) {
-		_esAnalyticsConsent = !!granted;
-		if (_esAnalyticsConsent && _esPendingVisitorWrite) {
-			esWriteVisitorCookie(_esPendingVisitorWrite);
-			_esPendingVisitorWrite = null;
-			_esVid = null;
-		}
-	}
-	window.EmblemStudio = window.EmblemStudio || {};
-	window.EmblemStudio.setAnalyticsConsent = esApplyAnalyticsConsent;
-	(function () {
-		if (typeof window.wp_has_consent !== 'function') return;
-		const granted = function () {
-			try { return !!(window.wp_has_consent('statistics') || window.wp_has_consent('statistics-anonymous')); }
-			catch (e) { return true; }
+	let _esReceipts = [];
+	let _esSrcMemory = null;
+
+	function esWordPressProvider(moove) {
+		const config = window.consent_api;
+		const type = window.wp_consent_type ?? window.wp_fallback_consent_type ?? config?.consent_type;
+		const wait = [true, 1, '1'].includes(window.waitfor_consent_hook ?? config?.waitfor_consent_hook);
+		const prefix = typeof config?.cookie_prefix === 'string' ? config.cookie_prefix : '';
+		const api = typeof window.wp_has_consent === 'function';
+		const configured = (type === 'optin' || type === 'optout' || wait) && (prefix || api);
+		const legacy = prefix && config.consent_type === undefined && (!moove || esMoovePublishesToWordPress(moove));
+		const active = Boolean(configured || legacy || esWpEvent);
+		return {
+			active,
+			pending: active && wait && !window.wp_consent_type,
+			cookie: prefix ? prefix + '_statistics' : '',
+			type,
+			api,
 		};
-		esApplyAnalyticsConsent(granted());
-		document.addEventListener('wp_listen_for_consent_change', function (e) {
-			const changed = (e && e.detail) || {};
-			if ('statistics' in changed || 'statistics-anonymous' in changed) esApplyAnalyticsConsent(granted());
-		});
-	})();
+	}
+
+	function esWordPressChoice(provider) {
+		try {
+			const stored = provider.cookie ? readCookie(provider.cookie) : '';
+			if (esWpEvent && esWpEvent.cookie === provider.cookie && esWpEvent.stored !== stored) {
+				esWpEvent = { choice: stored, cookie: provider.cookie, stored };
+			}
+			if (esWpEvent) return esWpEvent.choice;
+			if (provider.cookie) return stored;
+			if (provider.type === 'optin' && provider.api) return window.wp_has_consent('statistics') === true ? 'allow' : 'deny';
+		} catch (e) { }
+		return '';
+	}
+
+	function esMoovePublishesToWordPress(moove) {
+		return moove?.wp_consent_api === true || moove?.wp_consent_api === 'true';
+	}
+
+	function esMooveAnalyticsMapped(moove) {
+		return moove.consent_signals?.analytics === 'thirdparty';
+	}
+
+	function esMooveVersion(value) {
+		if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+		return /^\d+(?:\.\d+)?$/.test(String(value)) ? Number(value) : NaN;
+	}
+
+	function esMooveAllowsAnalytics(moove) {
+		if (!esMooveAnalyticsMapped(moove)) return false;
+		const nav = window.navigator;
+		const dnt = String(nav?.doNotTrack || window.doNotTrack || nav?.msDoNotTrack || '').toLowerCase();
+		if (nav?.globalPrivacyControl === true || dnt === '1' || dnt === 'yes') return false;
+		try {
+			const choice = JSON.parse(readCookie('moove_gdpr_popup'));
+			const required = esMooveVersion(moove.gdpr_consent_version === undefined ? 1 : moove.gdpr_consent_version);
+			const saved = esMooveVersion(choice?.version === undefined ? 1 : choice.version);
+			return Number.isFinite(saved) && Number.isFinite(required) && saved >= required
+				&& (choice?.thirdparty === 1 || choice?.thirdparty === '1');
+		} catch (e) {
+			return false;
+		}
+	}
+
+	function esMooveDelayed(moove) {
+		if (moove) return false;
+		try {
+			return Boolean(readCookie('moove_gdpr_popup') && document.querySelector('[id^="moove_gdpr"]'));
+		} catch (e) { return false; }
+	}
+
+	let _esMooveWait = null;
+	function esWaitForMoove() {
+		if (_esMooveWait !== null) return;
+		_esMooveWait = window.setInterval(function () {
+			if (!window.moove_frontend_gdpr_scripts) return;
+			window.clearInterval(_esMooveWait);
+			_esMooveWait = null;
+			esSyncAnalyticsConsent();
+		}, 500);
+	}
+
+	function esSyncAnalyticsConsent() {
+		if (esConsentCheck) return;
+		if (document.readyState === 'loading') return;
+		const moove = window.moove_frontend_gdpr_scripts;
+		const wp = esWordPressProvider(moove);
+		const needsWp = wp.active || esMoovePublishesToWordPress(moove);
+		const wpChoice = needsWp ? esWordPressChoice(wp) : '';
+		if (esMooveDelayed(moove) && esHostChoice !== false && wpChoice !== 'deny') {
+			esWaitForMoove();
+			return;
+		}
+		const providersAgree = esHostChoice !== false && (!moove || esMooveAllowsAnalytics(moove))
+			&& (!needsWp || wpChoice === 'allow');
+		const hasGrant = providersAgree && (esHostChoice === true || Boolean(moove) || wpChoice === 'allow');
+		if (hasGrant && wpChoice === 'allow' && wp.pending && _esAnalyticsConsent === undefined) return;
+		esApplyAnalyticsConsent(hasGrant && !wp.pending);
+	}
+
+	function esConsentNow() {
+		esSyncAnalyticsConsent();
+		return _esAnalyticsConsent === true;
+	}
+
+	function esWriteVisitorCookie(value) {
+		try { document.cookie = 'esf_visitor=' + value + '; max-age=2592000; path=/; samesite=lax'; } catch (e) { }
+	}
+
+	function esApplyAnalyticsConsent(granted) {
+		if (_esAnalyticsConsent === granted) return;
+		_esAnalyticsConsent = granted;
+		if (!granted) {
+			_esNeedsFreshVisitorId = true;
+			_esVid = null;
+			try { document.cookie = 'esf_visitor=; max-age=0; path=/; samesite=lax'; } catch (e) { }
+			_esReceipts = [];
+			try { window.sessionStorage?.removeItem(ES_SRC_KEY); } catch (e) { }
+			return;
+		}
+		esStoreSource();
+		esLinkVisitor();
+	}
+
+	function esStoreSource() {
+		if (!_esSrcMemory) return;
+		try {
+			if (_esSrcMemory.channel !== 'direct' || !window.sessionStorage.getItem(ES_SRC_KEY)) {
+				window.sessionStorage.setItem(ES_SRC_KEY, JSON.stringify(_esSrcMemory));
+			}
+			_esSrcMemory = null;
+		} catch (e) { }
+	}
+
+	function esHoldReceipt(receipt) {
+		if (typeof receipt !== 'string' || !receipt) return;
+		_esReceipts.push(receipt);
+		esLinkVisitor();
+	}
+
+	function esLinkVisitor() {
+		if (!_esReceipts.length || !esConsentNow()) return;
+		const vid = esVisitorId();
+		if (!vid) return;
+		const body = new URLSearchParams();
+		body.append('action', 'es_event_visitor');
+		body.append('vid', vid);
+		_esReceipts.splice(0, 20).forEach(function (r) { body.append('receipts[]', r); });
+		fetch(ajax, { method: 'POST', body: body, credentials: 'same-origin', keepalive: true }).catch(function () {});
+	}
+
+	esHost.setAnalyticsConsent = function (granted) {
+		if (typeof granted !== 'boolean') return;
+		esHostChoice = granted;
+		esSyncAnalyticsConsent();
+	};
+
+	document.addEventListener('wp_listen_for_consent_change', function (e) {
+		const choice = e.detail?.statistics;
+		if (choice !== 'allow' && choice !== 'deny') return;
+		const { cookie } = esWordPressProvider(window.moove_frontend_gdpr_scripts);
+		let stored;
+		try { stored = cookie ? readCookie(cookie) : ''; } catch (e) { }
+		esWpEvent = { choice, cookie, stored };
+		esSyncAnalyticsConsent();
+	});
+
+	if (esConsentCheck) {
+		esHost.getAnalyticsConsentConnection = function () {
+			const moove = window.moove_frontend_gdpr_scripts;
+			const wp = esWordPressProvider(moove).active;
+			if (moove && !esMooveAnalyticsMapped(moove)) return 'moove-mapping';
+			if (esMoovePublishesToWordPress(moove) && !wp) return 'moove-wordpress';
+			if (moove || wp || typeof esHostChoice === 'boolean' || typeof esHost.analyticsConsent === 'boolean'
+				|| esHost.analyticsConsentBridge === true) return 'ready';
+			return 'missing';
+		};
+		return;
+	}
+
+	document.addEventListener('wp_consent_type_defined', esSyncAnalyticsConsent);
+	document.addEventListener('DOMContentLoaded', esSyncAnalyticsConsent, { once: true });
+	window.addEventListener('pageshow', esSyncAnalyticsConsent);
+	window.cookieStore?.addEventListener('change', function (e) {
+		const { cookie } = esWordPressProvider(window.moove_frontend_gdpr_scripts);
+		if ([...e.changed, ...e.deleted].some(({ name }) => name === 'moove_gdpr_popup' || name === cookie)) {
+			esSyncAnalyticsConsent();
+		}
+	});
+
+	const saveControls = '.moove-gdpr-infobar-allow-all, .moove-gdpr-infobar-reject-btn, .moove-gdpr-infobar-close-btn, '
+		+ '.moove-gdpr-modal-allow-all, .moove-gdpr-modal-reject-all, .moove-gdpr-modal-save-settings, '
+		+ '.gdpr_cookie_settings_shortcode_content .gdpr-shr-save-settings, '
+		+ '[href*="#gdpr-accept-cookies"], [href*="#gdpr-reject-cookies"]';
+	const onMooveSave = function (e) {
+		if (window.moove_frontend_gdpr_scripts && e.target?.closest?.(saveControls)) {
+			window.setTimeout(esSyncAnalyticsConsent, 0);
+		}
+	};
+	window.addEventListener('click', onMooveSave, true);
+	window.addEventListener('tap', onMooveSave, true);
+	esSyncAnalyticsConsent();
 
 	function esVisitorId() {
+		if (!esConsentNow()) return '';
 		if (_esVid !== null) return _esVid;
 		let v = readCookie('esf_visitor');
-		if (!v || v.length < 16) {
+		if (_esNeedsFreshVisitorId || !v || v.length < 16) {
 			v = (window.crypto && crypto.randomUUID)
 				? crypto.randomUUID()
 				: (Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 			esWriteVisitorCookie(v);
 			if (readCookie('esf_visitor') !== v) v = '';
 		}
+		if (v) _esNeedsFreshVisitorId = false;
 		_esVid = v;
 		return v;
 	}
 
-	var ES_SRC_KEY = 'es_src';
 	var ES_SRC_TAGS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id', 'ref'];
 	var ES_SRC_CLICKS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid', 'ttclid', 'li_fat_id'];
 
@@ -669,6 +850,8 @@
 	}
 
 	function esSourceRead() {
+		if (_esSrcMemory) return _esSrcMemory;
+		if (!esConsentNow()) return null;
 		try { return JSON.parse(sessionStorage.getItem(ES_SRC_KEY) || 'null'); } catch (e) { return null; }
 	}
 
@@ -689,7 +872,8 @@
 			if (!fresh && stored) return;
 			s.landing = String(location.pathname || '/').slice(0, 100);
 			s.channel = esSourceChannel(s);
-			sessionStorage.setItem(ES_SRC_KEY, JSON.stringify(s));
+			if (esConsentNow()) sessionStorage.setItem(ES_SRC_KEY, JSON.stringify(s));
+			else _esSrcMemory = s;
 		} catch (e) { }
 	}
 
@@ -1011,6 +1195,189 @@
 		form._esBusy = isSubmitting;
 	}
 
+	const ES_PHONE_NAMES = ['phone', 'tel', 'phone_number', 'mobile', 'contact_number'];
+	const ES_PHONE_CODE_NAME = /^(phone[_-]?)?(country[_-]?code|dial[_-]?code|calling[_-]?code|country[_-]?prefix)$|^phone[_-]?(country|prefix)$/i;
+	let esVisitorCountry = '';
+	let esPhonePromise = null;
+
+	function esPhoneLib() {
+		if (window.EmblemStudioPhone) return Promise.resolve(window.EmblemStudioPhone);
+		if (esPhonePromise) return esPhonePromise;
+		esPhonePromise = new Promise(function (resolve) {
+			const s = document.createElement('script');
+			const src = window.EmblemStudio && window.EmblemStudio.phoneJs;
+			if (!src) { resolve(null); return; }
+			s.src = src;
+			s.async = true;
+			s.onload = function () { resolve(window.EmblemStudioPhone || null); };
+			s.onerror = function () { esPhonePromise = null; resolve(null); };
+			(document.head || document.documentElement).appendChild(s);
+		});
+		return esPhonePromise;
+	}
+
+	function esIsPhoneField(el) {
+		if (!el || el.tagName !== 'INPUT' || el.disabled) return false;
+		if (String(el.getAttribute('data-es-phone-check') || '').toLowerCase() === 'off') return false;
+		const max = parseInt(el.getAttribute('maxlength'), 10);
+		if (max > 0 && max < 7) return false;
+		const name = String(el.name || '').replace(/\[\]$/, '').toLowerCase();
+		if (ES_PHONE_NAMES.indexOf(name) !== -1) return true;
+		if (String(el.type || '').toLowerCase() !== 'tel') return false;
+		const auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
+		return /(^|\s)tel(-national)?$/.test(auto) || /phone|mobile/.test(name);
+	}
+
+	function esPhoneInputs(form) {
+		return Array.prototype.filter.call(form.querySelectorAll('input'), esIsPhoneField);
+	}
+
+	function esPhoneCodeField(form) {
+		const els = form.querySelectorAll('select, input');
+		for (let i = 0; i < els.length; i++) {
+			const el = els[i];
+			if (el.disabled || !ES_PHONE_CODE_NAME.test(String(el.name || ''))) continue;
+			const v = String(el.value || '').trim();
+			if (/^\+?\d{1,4}$/.test(v)) return { dial: v.replace('+', '') };
+			if (/^[A-Za-z]{2}$/.test(v)) return { country: v.toUpperCase() };
+		}
+		return null;
+	}
+
+	function esPhoneCountry(input, code) {
+		const own = input.getAttribute('data-es-country') || (input.form && input.form.getAttribute('data-es-country'));
+		if (own) return own;
+		if (code && code.country) return code.country;
+		if (esVisitorCountry) return esVisitorCountry;
+		try {
+			const langs = navigator.languages || [navigator.language];
+			for (let i = 0; i < langs.length; i++) {
+				const region = new Intl.Locale(langs[i]).maximize().region;
+				if (region) return region;
+			}
+		} catch (e) { }
+		return '';
+	}
+
+	function esCheckPhone(input) {
+		const lib = window.EmblemStudioPhone;
+		let raw = String(input.value || '').trim();
+		if (!lib || raw === '') return null;
+		const plus = raw.charAt(0) === '+' || raw.slice(0, 2) === '00';
+		const code = esPhoneCodeField(input.form || input.closest('form'));
+		if (!plus && code && code.dial) raw = '+' + code.dial + ' ' + raw;
+		const r = lib.check(raw, [esPhoneCountry(input, code)]);
+		if (!r.problem) return { e164: r.e164 };
+		if (r.problem === 'no_code') return { message: 'Please start the number with + and your country code.' };
+		if (!plus && !(code && code.dial) && r.code) {
+			return { message: 'Please check this phone number. If it is not a ' + r.code + ' number, start it with its country code.' };
+		}
+		return { message: 'Please check this phone number.' };
+	}
+
+	function esIsRow(el) {
+		try {
+			const d = getComputedStyle(el).display;
+			return d.indexOf('flex') !== -1 || d.indexOf('grid') !== -1;
+		} catch (e) { return false; }
+	}
+
+	function esShowPhoneError(form, input, message) {
+		input.setAttribute('aria-invalid', 'true');
+		const parent = input.parentNode;
+		const inRow = esIsRow(parent);
+		const anchor = inRow ? parent : input;
+		const useForm = inRow && (parent === form || !!parent.querySelector('button, input[type="submit"]') || esIsRow(parent.parentNode));
+		if (input._esPhoneErr && input._esPhoneErr !== (useForm ? 'form' : 'field')) esClearPhoneError(form, input);
+		input.setAttribute('aria-invalid', 'true');
+		if (useForm) {
+			showInlineError(form, message);
+			input._esPhoneErr = 'form';
+			input._esPhoneMsg = message;
+			return;
+		}
+		let el = input._esPhoneErrEl;
+		if (!el) {
+			el = document.createElement('div');
+			el.className = 'esf-field-error';
+			el.setAttribute('role', 'alert');
+			el.style.cssText = 'color:#b32d2e;font-size:.85em;margin-top:.25rem;';
+			anchor.insertAdjacentElement('afterend', el);
+			input._esPhoneErrEl = el;
+		}
+		el.textContent = message;
+		input._esPhoneErr = 'field';
+	}
+
+	function esClearPhoneError(form, input) {
+		if (!input._esPhoneErr) return;
+		input.removeAttribute('aria-invalid');
+		if (input._esPhoneErr === 'form') {
+			const err = form.querySelector('.esf-error');
+			if (err && err.textContent === input._esPhoneMsg) clearInlineError(form);
+		}
+		if (input._esPhoneErrEl) { input._esPhoneErrEl.remove(); input._esPhoneErrEl = null; }
+		input._esPhoneErr = null;
+		input._esPhoneMsg = null;
+	}
+
+	function esWatchPhones(form) {
+		if (form._esPhonesWatched) return;
+		if (!esPhoneInputs(form).length) return;
+		form._esPhonesWatched = true;
+		esPhoneLib();
+		const onLeave = function (e) {
+			const input = e.target;
+			if (!esIsPhoneField(input)) return;
+			esPhoneLib().then(function () {
+				const r = esCheckPhone(input);
+				if (r && r.message) esShowPhoneError(form, input, r.message);
+				else esClearPhoneError(form, input);
+			});
+		};
+		const onType = function (e) {
+			const input = e.target;
+			if (!input || !input._esPhoneErr) return;
+			const r = esCheckPhone(input);
+			if (!r || !r.message) esClearPhoneError(form, input);
+		};
+		form.addEventListener('focusout', onLeave, true);
+		form.addEventListener('input', onType, true);
+	}
+
+	async function esPhonesForSubmit(form) {
+		const inputs = esPhoneInputs(form);
+		if (!inputs.length) return { fixed: [] };
+		if (!window.EmblemStudioPhone) {
+			await Promise.race([esPhoneLib(), new Promise(function (r) { setTimeout(r, 1500); })]);
+		}
+		const fixed = [];
+		for (let i = 0; i < inputs.length; i++) {
+			const r = esCheckPhone(inputs[i]);
+			if (r && r.message) return { el: inputs[i], message: r.message };
+			if (r && r.e164 && inputs[i].name) fixed.push({ el: inputs[i], e164: r.e164 });
+		}
+		return { fixed: fixed };
+	}
+
+	function esApplyPhones(form, data, fixed) {
+		if (!fixed.length) return;
+		const byEl = new Map(fixed.map(function (f) { return [f.el, f.e164]; }));
+		const names = {};
+		fixed.forEach(function (f) { names[f.el.name] = true; });
+		Object.keys(names).forEach(function (name) {
+			const same = Array.prototype.filter.call(form.querySelectorAll('input, select, textarea'), function (el) {
+				return el.name === name && !el.disabled;
+			});
+			data.delete(name);
+			same.forEach(function (el) {
+				const t = String(el.type || '').toLowerCase();
+				if ((t === 'checkbox' || t === 'radio') && !el.checked) return;
+				data.append(name, byEl.has(el) ? byEl.get(el) : el.value);
+			});
+		});
+	}
+
 	async function handleSubmit(host, shadow, form, e) {
 		e.preventDefault();
 		if (form._esBusy) return;
@@ -1034,6 +1401,15 @@
 			try { missing.el.focus(); } catch (err) { }
 			return;
 		}
+		let phones;
+		form._esBusy = true;
+		try { phones = await esPhonesForSubmit(form); } finally { form._esBusy = false; }
+		if (phones.el) {
+			clearInlineError(form);
+			esShowPhoneError(form, phones.el, phones.message);
+			try { phones.el.focus(); } catch (err) { }
+			return;
+		}
 		const badEmail = findBadEmailInput(form);
 		if (badEmail) {
 			showInlineError(form, 'Please enter a valid email address.');
@@ -1048,6 +1424,7 @@
 		setSubmittingState(form, true);
 
 		const data = new FormData(form);
+		esApplyPhones(form, data, phones.fixed);
 		sendMultiValueNamesAsLists(form, data);
 		data.append('action', 'es_submit');
 		data.append('form_id', formId);
@@ -1097,6 +1474,7 @@
 				host._osSubmitted = true;
 				markSubscribed(host);
 				const d = json.data || {};
+				if (!data.get('vid')) esHoldReceipt(d.event_receipt);
 				if (d.mode === 'redirect' && d.redirect_url) {
 					let target = null;
 					try { target = new URL(String(d.redirect_url), window.location.href); } catch (e) { target = null; }
@@ -1164,6 +1542,7 @@
 			const form = shadow.querySelector('form');
 			if (!form) return;
 			injectHoneypot(form);
+			esWatchPhones(form);
 			attachEngagementTracking(host, form);
 			applyPreviewFormMode(form);
 			form.addEventListener('submit', e => handleSubmit(host, shadow, form, e));
@@ -1517,6 +1896,7 @@
 		const form = shadow.querySelector('form');
 		if (!form) return;
 		injectHoneypot(form);
+		esWatchPhones(form);
 		attachEngagementTracking(host, form);
 		applyPreviewFormMode(form);
 		form.addEventListener('submit', e => handleSubmit(host, shadow, form, e));
@@ -1747,6 +2127,7 @@
 		const form = shadow.querySelector('form');
 		if (!form) return;
 		injectHoneypot(form);
+		esWatchPhones(form);
 		attachEngagementTracking(host, form);
 		applyPreviewFormMode(form);
 		form.addEventListener('submit', e => handleSubmit(host, shadow, form, e));
@@ -1945,6 +2326,7 @@
 		const form = shadow.querySelector('form');
 		if (!form) return;
 		injectHoneypot(form);
+		esWatchPhones(form);
 		attachEngagementTracking(host, form);
 		applyPreviewFormMode(form);
 		form.addEventListener('submit', e => handleSubmit(host, shadow, form, e));

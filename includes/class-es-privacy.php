@@ -3,6 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Exports and erases rows in the plugin's own leads tables; the object cache does not cover them.
+
 class Emblem_Studio_Privacy {
 
 	public function __construct() {
@@ -18,7 +20,7 @@ class Emblem_Studio_Privacy {
 		$connected = class_exists( 'Emblem_Studio_SaaS_Connector' ) && Emblem_Studio_SaaS_Connector::is_connected();
 		$p         = static fn( string $text ): string => '<p>' . $text . '</p>';
 
-		$html  = '<p class="privacy-policy-tutorial">' . esc_html__( 'Suggested text for the part of your policy about forms and popups. Edit it to match what your forms ask for and what you do with the answers. The part about saying no to statistics holds when your cookie banner supports the WP Consent API.', 'emblem-studio-lite' ) . '</p>';
+		$html  = '<p class="privacy-policy-tutorial">' . esc_html__( 'Suggested text for the part of your policy about forms and popups. Edit it to match what your forms ask for and what you do with the answers. The part about statistics holds whether or not you have a cookie banner: without one, no visitor cookie is set.', 'emblem-studio-lite' ) . '</p>';
 		$html .= '<p><strong class="privacy-policy-tutorial">' . esc_html__( 'Suggested text:', 'emblem-studio-lite' ) . ' </strong>' . esc_html__( 'This site shows forms and popups with Emblem Studio.', 'emblem-studio-lite' ) . '</p>';
 		$html .= $p( esc_html__( 'When you fill in a form, we keep what you enter (such as your email address), the page you were on and the time.', 'emblem-studio-lite' ) );
 		if ( class_exists( 'BWFCRM_Contact' ) ) {
@@ -176,7 +178,7 @@ class Emblem_Studio_Privacy {
 			$protected = $protected || Emblem_Studio_Measurement::policy( $context ) === 'strict' || $events !== [];
 		}
 		$external = ( class_exists( 'Emblem_Studio_SaaS_Connector' ) && Emblem_Studio_SaaS_Connector::is_connected() )
-			|| has_action( 'es_erasure_ready' ) !== false
+			|| has_action( 'emblem_studio_erasure_ready' ) !== false
 			|| ( class_exists( 'Emblem_Studio_Purchases' ) && has_action( Emblem_Studio_Purchases::HOOK_READY ) !== false );
 		if ( $external && $protected ) {
 			return [ 'items_removed' => false, 'items_retained' => true, 'messages' => [ __( 'Connected or external erasure cannot be committed atomically by this measurement API. No capture was erased and no external callback was dispatched.', 'emblem-studio-lite' ) ], 'done' => false, 'atomic_scope' => false ];
@@ -262,7 +264,7 @@ class Emblem_Studio_Privacy {
 		}
 		if ( class_exists( 'Emblem_Studio_SaaS_Connector' ) && Emblem_Studio_SaaS_Connector::is_connected() ) {
 			self::queue_saas_erasure( $email );
-			do_action( 'es_erasure_ready' );
+			do_action( 'emblem_studio_erasure_ready' );
 			$messages[] = in_array( strtolower( trim( $email ) ), self::queued_saas_erasures(), true )
 				? __( 'Emblem Studio will also erase this person from your connected dashboard the next time this site syncs.', 'emblem-studio-lite' )
 				: __( 'Emblem Studio also erased this person from your connected dashboard.', 'emblem-studio-lite' );
