@@ -259,11 +259,16 @@ class Emblem_Studio_Shortcode {
 		self::$assets_enqueued = true;
 
 		wp_enqueue_script( 'emblem-studio-frontend', EMBLEM_STUDIO_URL . 'assets/frontend.js', [], EMBLEM_STUDIO_VERSION, true );
-		wp_localize_script( 'emblem-studio-frontend', 'EmblemStudio', [
+		$config = [
 			'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 			'postId'  => get_queried_object_id(),
 			'phoneJs' => EMBLEM_STUDIO_URL . 'assets/phone.js?ver=' . EMBLEM_STUDIO_VERSION,
-		] );
+		];
+		wp_add_inline_script(
+			'emblem-studio-frontend',
+			'window.EmblemStudio = Object.assign(window.EmblemStudio || {}, ' . wp_json_encode( $config ) . ');',
+			'before'
+		);
 		add_filter( 'script_loader_tag', [ $this, 'mark_script_no_delay' ], 10, 2 );
 	}
 

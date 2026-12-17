@@ -22,6 +22,9 @@
 	const CENTER_CSS = ':where(.esf-form){margin-inline:auto;}';
 	const CENTER_CSS_SCOPED = ':where(.esf-host) :where(.esf-form){margin-inline:auto;}';
 
+	const ERROR_CSS = ':where(.esf-error,.esf-field-error){color:var(--es-error-color,#b32d2e);font-size:.85em;margin-top:.5rem;}:where(.esf-field-error){margin-top:.25rem;}';
+	const ERROR_CSS_SCOPED = ERROR_CSS.replace(/:where/g, ':where(.esf-host) :where');
+
 	const SUBMIT_BEAT_MS = 1000;
 
 	function busyCss(scoped) {
@@ -104,7 +107,7 @@
 			loadFontImport(m[1]);
 			css = css.slice(m.index + m[0].length);
 		}
-		return (withBoot ? BOOT_CSS + FIELD_CSS + CENTER_CSS : FIELD_CSS_SCOPED + CENTER_CSS_SCOPED) + busyCss(!withBoot) + css;
+		return (withBoot ? BOOT_CSS + FIELD_CSS + CENTER_CSS + ERROR_CSS : FIELD_CSS_SCOPED + CENTER_CSS_SCOPED + ERROR_CSS_SCOPED) + busyCss(!withBoot) + css;
 	}
 
 	function dismissKey(formId, shell) {
@@ -173,6 +176,369 @@
 		}
 	}
 
+	const ES_DATA_TOKEN = /\{\{\s*(html:)?\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)\s*(?:\|([^{}]*))?\}\}/g;
+	const ES_DATA_SKIP_ATTR = /^(on.*|id|name|type|srcdoc|data-es-step|data-es-track|data-esf-.*)$/i;
+	const ES_DATA_URL_ATTR = /^(href|src|action|formaction|poster|data|xlink:href)$/i;
+	const ES_DATA_CONSENT = /consent|gdpr|privacy|terms|agree/i;
+	const ES_DATA_DROP = /^(script|style|iframe|frame|object|embed|template|noscript|svg|math|form|input|button|select|textarea|link|meta|base|title|xmp|noembed|noframes|plaintext)$/i;
+	const ES_DATA_KEEP = /^(a|abbr|b|blockquote|br|caption|code|div|dd|del|dl|dt|em|figcaption|figure|h[1-6]|hr|i|img|ins|li|mark|ol|p|pre|s|small|span|strong|sub|sup|table|tbody|td|tfoot|th|thead|time|tr|u|ul)$/i;
+	const ES_DATA_KEEP_ATTR = /^(class|title|alt|width|height|colspan|rowspan|dir|lang|role|datetime|loading|aria-[a-z]+)$/i;
+	const esDataStore = { data: {}, fields: {}, dataFor: {}, fieldsFor: {}, mounted: [] };
+	let esDataFilling = 0;
+	const esDataHas = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+	const esDataObj = function (o) { return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; };
+
+	function esDataGet(data, name) {
+		const step = function (o, k) {
+			if (!o || typeof o !== 'object') return undefined;
+			if (esDataHas(o, k)) return o[k];
+			const low = k.toLowerCase();
+			const hit = Object.keys(o).filter(function (x) { return x.toLowerCase() === low; })[0];
+			return hit === undefined ? undefined : o[hit];
+		};
+		let v = step(data, name);
+		if (v === undefined && name.indexOf('.') !== -1) v = name.split('.').reduce(step, data);
+		if (Array.isArray(v)) v = v.join(', ');
+		return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+	}
+
+	function esDataParts(src) {
+		const parts = [];
+		let at = 0;
+		String(src).replace(ES_DATA_TOKEN, function (all, html, name, fallback, pos) {
+			if (pos > at) parts.push(src.slice(at, pos));
+			parts.push({ name: name, html: !!html, fallback: (fallback || '').trim() });
+			at = pos + all.length;
+			return all;
+		});
+		if (!parts.length) return null;
+		if (at < src.length) parts.push(src.slice(at));
+		return parts;
+	}
+
+	function esDataJoin(parts, data, encode) {
+		let out = '';
+		parts.forEach(function (p) {
+			if (typeof p === 'string') { out += p; return; }
+			const v = (data && esDataGet(data, p.name)) || p.fallback;
+			out += encode ? encode(v, out) : v;
+		});
+		return out;
+	}
+
+	function esDataBadUrl(value, image) {
+		const v = String(value).replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
+		if (image && /^data:image\//.test(v)) return false;
+		return /^(javascript|vbscript|livescript|data):/.test(v);
+	}
+
+	function esDataSetAttr(el, name, parts, data) {
+		const url = ES_DATA_URL_ATTR.test(name);
+		const value = esDataJoin(parts, data, url
+			? function (v, before) { return /[?#]/.test(before) ? encodeURIComponent(v) : v; }
+			: name === 'style' ? function (v) { return v.replace(/[;{}]/g, ''); } : null);
+		if (url && (esDataBadUrl(value, el.tagName === 'IMG') || value === '')) el.removeAttribute(name);
+		else el.setAttribute(name, value);
+	}
+
+	function esDataHtml(value) {
+		const tpl = document.createElement('template');
+		tpl.innerHTML = String(value);
+		const copy = function (from, to) {
+			Array.prototype.forEach.call(from.childNodes, function (n) {
+				if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.data)); return; }
+				if (n.nodeType !== 1 || ES_DATA_DROP.test(n.localName)) return;
+				if (!ES_DATA_KEEP.test(n.localName)) { copy(n, to); return; }
+				const el = document.createElement(n.localName);
+				Array.prototype.forEach.call(n.attributes, function (a) {
+					if (ES_DATA_KEEP_ATTR.test(a.name)) el.setAttribute(a.name, a.value);
+				});
+				if (el.localName === 'a' && n.hasAttribute('href') && !esDataBadUrl(n.getAttribute('href'))) {
+					el.setAttribute('href', n.getAttribute('href'));
+					if (n.getAttribute('target') === '_blank') { el.target = '_blank'; el.rel = 'noopener'; }
+				}
+				if (el.localName === 'img' && n.hasAttribute('src') && !esDataBadUrl(n.getAttribute('src'), true)) {
+					el.setAttribute('src', n.getAttribute('src'));
+				}
+				if (n.hasAttribute('style') && !/url\s*\(|\\/i.test(n.getAttribute('style'))) {
+					el.style.cssText = n.getAttribute('style');
+					['position', 'z-index'].forEach(function (p) { el.style.removeProperty(p); });
+				}
+				copy(n, el);
+				to.appendChild(el);
+			});
+		};
+		const out = document.createDocumentFragment();
+		copy(tpl.content, out);
+		return out;
+	}
+
+	function esDataBind(root) {
+		const binds = [];
+		const texts = [];
+		const walk = document.createTreeWalker(root, 5 );
+		while (walk.nextNode()) {
+			const n = walk.currentNode;
+			if (n.nodeType === 3) {
+				const tag = n.parentNode && n.parentNode.localName;
+				if (n.data.indexOf('{{') !== -1 && tag !== 'style' && tag !== 'script') texts.push(n);
+				continue;
+			}
+			Array.prototype.slice.call(n.attributes).forEach(function (a) {
+				if (ES_DATA_SKIP_ATTR.test(a.name)) return;
+				const raw = !ES_DATA_URL_ATTR.test(a.name) ? a.value : a.value.replace(/(?:%7B%7B|\{\{).*?(?:%7D%7D|\}\})/gi, function (t) {
+					try { return decodeURIComponent(t); } catch (e) { return t; }
+				});
+				const parts = raw.indexOf('{{') === -1 ? null : esDataParts(raw);
+				if (!parts) return;
+				(n._esDataAttrs = n._esDataAttrs || {})[a.name] = esDataJoin(parts, null);
+				binds.push(function (data) { esDataSetAttr(n, a.name, parts, data); });
+			});
+		}
+		texts.forEach(function (n) {
+			const parts = esDataParts(n.data);
+			if (!parts) return;
+			const plainOnly = /^(textarea|option|title)$/.test(n.parentNode.localName || '');
+			if (plainOnly || !parts.some(function (p) { return p.html; })) {
+				n._esDataLabel = esDataJoin(parts, null);
+				binds.push(function (data) { const t = esDataJoin(parts, data); if (n.data !== t) n.data = t; });
+				return;
+			}
+			parts.forEach(function (p) {
+				if (!p.html) {
+					const t = document.createTextNode('');
+					t._esDataLabel = esDataJoin([p], null);
+					n.parentNode.insertBefore(t, n);
+					binds.push(function (data) { t.data = esDataJoin([p], data); });
+					return;
+				}
+				const box = document.createElement('span');
+				box.setAttribute('data-es-html', p.name);
+				box.style.display = 'contents';
+				box._esDataLabel = p.fallback;
+				n.parentNode.insertBefore(box, n);
+				binds.push(function (data) {
+					const v = esDataGet(data, p.name);
+					box.textContent = v ? '' : p.fallback;
+					if (v) box.appendChild(esDataHtml(v));
+				});
+			});
+			n.parentNode.removeChild(n);
+		});
+		return binds;
+	}
+
+	function esDataLabel(el) {
+		const read = function (n) {
+			if (typeof n._esDataLabel === 'string') return n._esDataLabel;
+			if (n.nodeType === 3) return n.data;
+			return n.nodeType === 1 ? Array.prototype.map.call(n.childNodes, read).join('') : '';
+		};
+		const attr = function (name) {
+			return el._esDataAttrs && esDataHas(el._esDataAttrs, name) ? el._esDataAttrs[name] : el.getAttribute(name);
+		};
+		return read(el) || attr('aria-label') || attr('value') || '';
+	}
+
+	function esDataCssNames(text) {
+		const names = {};
+		String(text || '').replace(/--es-data-([A-Za-z0-9_-]+)/g, function (all, n) { names[n] = true; return all; });
+		return Object.keys(names);
+	}
+
+	function esDataFor(m, kind) {
+		const es = window.EmblemStudio || {};
+		const store = esDataStore;
+		return Object.assign({}, esDataObj(es[kind]), store[kind], store[kind + 'For'][m.key], esDataObj((m.host._esOwnData || {})[kind]));
+	}
+
+	function esDataPaint(m) {
+		if (!m.binds.length && !m.css.length) return;
+		const data = esDataFor(m, 'data');
+		m.binds.forEach(function (fill) { fill(data); });
+		if (m.live) esDataPaintCss(m, data);
+	}
+
+	function esDataPaintCss(m, data) {
+		m.css.forEach(function (n) {
+			const v = esDataGet(data, n) || esDataGet(data, n.replace(/-/g, '.'));
+			if (v) m.host.style.setProperty('--es-data-' + n, v);
+			else m.host.style.removeProperty('--es-data-' + n);
+		});
+	}
+
+	function esFieldMatchOption(select, want) {
+		const w = String(want);
+		const opts = Array.prototype.slice.call(select.options);
+		return opts.filter(function (o) { return o.value === w; })[0]
+			|| opts.filter(function (o) { return o.text.trim().toLowerCase() === w.trim().toLowerCase(); })[0] || null;
+	}
+
+	function esFieldFill(m, name, value, overwrite) {
+		const bare = name.replace(/\[\]$/, '');
+		let els = Array.prototype.filter.call(m.root.querySelectorAll('input, select, textarea'), function (el) {
+			return (el.name === bare || el.name === bare + '[]') && bare !== 'esf_hp'
+				&& !/^(submit|button|reset|image|file|password)$/.test(el.type);
+		});
+		if (!els.length) return 'no-such-field';
+		const ticks = els.filter(function (el) { return el.type === 'checkbox' || el.type === 'radio'; });
+		if (ticks.length) els = ticks;
+		if (ticks.some(function (el) {
+			return el.hasAttribute('data-esf-consent') || (el.type === 'checkbox' && ES_DATA_CONSENT.test(bare));
+		})) return 'consent';
+		if (m.touched[bare] && !overwrite) return 'visitor-changed';
+
+		const empty = value === null || value === undefined || value === '';
+		const list = (Array.isArray(value) ? value : empty ? [] : [value]).map(String);
+		const changed = [];
+		const put = function (el, prop, to) {
+			if (el[prop] === to) return;
+			el[prop] = to;
+			if (changed.indexOf(el) === -1) changed.push(el);
+		};
+
+		if (ticks.length) {
+			let on = ticks.filter(function (el) { return list.indexOf(el.value) !== -1; });
+			const yesNo = ticks[0].type === 'checkbox' && !Array.isArray(value) && !empty && !on.length;
+			if (yesNo && (value === true || (ticks.length === 1 && /^(1|true|yes|on)$/i.test(list[0])))) on = ticks;
+			else if (value !== false && !(yesNo && /^(0|false|no|off)$/i.test(list[0])) && list.length && !on.length) return 'no-such-option';
+			if (ticks[0].type === 'radio') on = on.slice(0, 1);
+			ticks.forEach(function (el) { put(el, 'checked', on.indexOf(el) !== -1); });
+		} else {
+			for (let i = 0; i < els.length; i++) {
+				const el = els[i];
+				if (el.tagName === 'SELECT') {
+					const picks = list.map(function (w) { return esFieldMatchOption(el, w); }).filter(Boolean);
+					if (list.length && !picks.length) return 'no-such-option';
+					if (el.multiple) {
+						Array.prototype.forEach.call(el.options, function (o) {
+							const want = picks.indexOf(o) !== -1;
+							if (o.selected !== want) { o.selected = want; if (changed.indexOf(el) === -1) changed.push(el); }
+						});
+					} else {
+						put(el, 'selectedIndex', picks.length ? picks[0].index : (esFieldMatchOption(el, '') || { index: 0 }).index);
+					}
+					continue;
+				}
+				const text = Array.isArray(value) && els.length > 1 ? (list[i] || '') : list.join(', ');
+				const before = el.value;
+				put(el, 'value', text);
+				if (text !== '' && el.value === '') { el.value = before; return 'invalid-value'; }
+			}
+		}
+		esDataFilling++;
+		try {
+			changed.forEach(function (el) {
+				el.dispatchEvent(new Event('input', { bubbles: true }));
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+			});
+		} finally { esDataFilling--; }
+		return '';
+	}
+
+	const ES_FIELD_WHY = {
+		'no-such-field': 'the asset has no field with that name',
+		'no-such-option': 'that field has no such option',
+		'invalid-value': 'the field cannot hold that value (a date must be written 2026-12-31)',
+		consent: 'a consent checkbox must be ticked by the visitor',
+		'visitor-changed': 'the visitor already changed it',
+		waiting: 'the asset is not on the page yet; it is filled when it appears'
+	};
+
+	function esFieldsApply(list, fields, overwrite) {
+		const report = { filled: [], skipped: [] };
+		Object.keys(fields).forEach(function (name) {
+			let reason = 'waiting';
+			list.forEach(function (m) {
+				const r = esFieldFill(m, name, fields[name], overwrite);
+				if (reason !== '' && (r === '' || reason === 'waiting' || reason === 'no-such-field')) reason = r;
+			});
+			if (reason === '') report.filled.push(name);
+			else report.skipped.push({ name: name, reason: reason, why: ES_FIELD_WHY[reason] });
+		});
+		return report;
+	}
+
+	function esDataMounted(key) {
+		esDataStore.mounted = esDataStore.mounted.filter(function (m) {
+			return m.host.isConnected || !/esf-(popup|ribbon|slide-in)-host/.test(m.host.className);
+		});
+		return esDataStore.mounted.filter(function (m) { return !key || m.key === key; });
+	}
+
+	function esDataMount(host, content, css) {
+		const m = { host: host, root: content, key: host.getAttribute('data-esf-id') || '', touched: {} };
+		m.css = esDataCssNames(css);
+		content.querySelectorAll('[style*="--es-data-"], style').forEach(function (el) {
+			esDataCssNames(el.localName === 'style' ? el.textContent : el.getAttribute('style')).forEach(function (n) {
+				if (m.css.indexOf(n) === -1) m.css.push(n);
+			});
+		});
+		m.binds = esDataBind(content);
+		esDataPaint(m);
+		return m;
+	}
+
+	function esDataReady(m, root) {
+		m.root = root;
+		m.live = true;
+		if (m.css.length) {
+			void m.host.offsetHeight;
+			esDataPaintCss(m, esDataFor(m, 'data'));
+		}
+		esDataStore.mounted.push(m);
+		const report = esFieldsApply([m], esDataFor(m, 'fields'), false);
+		const own = Object.assign({}, esDataStore.fieldsFor[m.key], esDataObj((m.host._esOwnData || {}).fields));
+		report.skipped.forEach(function (s) {
+			if (s.reason !== 'no-such-field' || esDataHas(own, s.name)) esFieldWarn(m.key, s);
+		});
+		const touch = function (e) {
+			if (!esDataFilling && e.target && e.target.name) m.touched[e.target.name.replace(/\[\]$/, '')] = true;
+		};
+		root.addEventListener('input', touch, true);
+		root.addEventListener('change', touch, true);
+	}
+
+	function esFieldWarn(key, s) {
+		if (s.reason === 'waiting' || s.reason === 'visitor-changed' || typeof console === 'undefined') return;
+		console.warn('[Emblem Studio] field "' + s.name + '"' + (key ? ' in asset "' + key + '"' : '') + ' was not filled: ' + s.why);
+	}
+
+	function esDataOwn(slot, key, opts) {
+		if (!opts.data && !opts.fields) return;
+		const own = slot._esOwnData = slot._esOwnData || { data: {}, fields: {} };
+		Object.assign(own.data, esDataObj(opts.data));
+		Object.assign(own.fields, esDataObj(opts.fields));
+		const m = esDataStore.mounted.filter(function (x) { return x.host === slot; })[0];
+		if (m) { esDataPaint(m); esFieldsApply([m], esDataObj(opts.fields), false); }
+		else if (slot._osRendered) esDataShare(slot, key);
+	}
+
+	function esDataShare(slot, key) {
+		const own = slot._esOwnData;
+		if (!own) return;
+		const api = window.EmblemStudio;
+		api.setData(own.data, { key: key });
+		if (Object.keys(own.fields).length) api.fillFields(own.fields, { key: key });
+	}
+
+	function esDataApi(api) {
+		api.setData = function (values, opts) {
+			const key = opts && opts.key ? String(opts.key) : '';
+			const into = key ? (esDataStore.dataFor[key] = esDataStore.dataFor[key] || {}) : esDataStore.data;
+			Object.assign(into, esDataObj(values));
+			esDataMounted(key).forEach(esDataPaint);
+		};
+		api.fillFields = function (values, opts) {
+			const key = opts && opts.key ? String(opts.key) : '';
+			const into = key ? (esDataStore.fieldsFor[key] = esDataStore.fieldsFor[key] || {}) : esDataStore.fields;
+			Object.assign(into, esDataObj(values));
+			const report = esFieldsApply(esDataMounted(key), esDataObj(values), !!(opts && opts.overwrite));
+			report.skipped.forEach(function (s) { esFieldWarn(key, s); });
+			return report;
+		};
+	}
+
 	function mount(host) {
 		const dataEl = host.querySelector('script.esf-data');
 		if (!dataEl) return null;
@@ -196,7 +562,9 @@
 
 			const tpl = document.createElement('template');
 			tpl.innerHTML = payload.html || '';
+			const given = esDataMount(host, tpl.content, payload.css);
 			shadow.appendChild(tpl.content);
+			esDataReady(given, shadow);
 			esLiveMounted(shadow, payload.live);
 			esPointerWatch(shadow);
 
@@ -210,7 +578,9 @@
 		}
 		const tpl = document.createElement('template');
 		tpl.innerHTML = payload.html || '';
+		const given = esDataMount(host, tpl.content, payload.css);
 		host.appendChild(tpl.content);
+		esDataReady(given, host);
 		esLiveMounted(host, payload.live);
 		esPointerWatch(host);
 		return host;
@@ -507,7 +877,7 @@
 		if (explicit) return explicit.slice(0, CLICK_LABEL_MAX);
 		const id = el.id;
 		if (id) return ('#' + id).slice(0, CLICK_LABEL_MAX);
-		const text = (el.textContent || el.getAttribute('aria-label') || el.getAttribute('value') || '').replace(/\s+/g, ' ').trim();
+		const text = esDataLabel(el).replace(/\s+/g, ' ').trim();
 		if (text) return text.slice(0, CLICK_LABEL_MAX);
 		const tag = (el.tagName || '').toLowerCase();
 		const cls = (el.className && typeof el.className === 'string') ? el.className.split(/\s+/)[0] : '';
@@ -970,6 +1340,7 @@
 		function onFirstInput(e) {
 			const t = e.target;
 			if (t && t.name === 'esf_hp') return;
+			if (esDataFilling) return;
 			form.removeEventListener('input', onFirstInput, true);
 			form.removeEventListener('change', onFirstInput, true);
 			host._osEngaged = true;
@@ -1104,15 +1475,23 @@
 		shadow._esThankYouUndo = null;
 	}
 
+	function esErrorColor(el) {
+		try {
+			const m = getComputedStyle(el.parentNode).color.match(/^rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/);
+			const light = m && (m[1] * 0.299 + m[2] * 0.587 + m[3] * 0.114) > 150;
+			el.style.setProperty('--es-error-color', light ? '#ffb4a9' : '#b32d2e');
+		} catch (e) { }
+	}
+
 	function showInlineError(form, message) {
 		let err = form.querySelector('.esf-error');
 		if (!err) {
 			err = document.createElement('div');
 			err.className = 'esf-error';
 			err.setAttribute('role', 'alert');
-			err.style.cssText = 'color:#b32d2e;font-size:.85em;margin-top:.5rem;';
 			form.appendChild(err);
 		}
+		esErrorColor(err);
 		err.textContent = message;
 	}
 
@@ -1232,6 +1611,22 @@
 		return Array.prototype.filter.call(form.querySelectorAll('input'), esIsPhoneField);
 	}
 
+	function esPrefillCode(form) {
+		const lib = window.EmblemStudioPhone;
+		const input = esPhoneInputs(form)[0];
+		const country = input ? String(esPhoneCountry(input, null)).toUpperCase() : '';
+		if (!lib || !country) return;
+		const dial = lib.check('0', [country]).code;
+		Array.prototype.forEach.call(form.querySelectorAll('select'), function (el) {
+			if (!ES_PHONE_CODE_NAME.test(String(el.name || '')) || el.multiple || el.selectedIndex > 0) return;
+			const opts = Array.prototype.slice.call(el.options);
+			if (opts.some(function (o) { return o.defaultSelected; })) return;
+			const find = function (v) { return opts.filter(function (o) { return v && o.value.trim().toUpperCase().replace(/^(?=\d)/, '+') === v; })[0]; };
+			const hit = find(country) || find(dial);
+			if (hit) el.value = hit.value;
+		});
+	}
+
 	function esPhoneCodeField(form) {
 		const els = form.querySelectorAll('select, input');
 		for (let i = 0; i < els.length; i++) {
@@ -1269,16 +1664,19 @@
 		const r = lib.check(raw, [esPhoneCountry(input, code)]);
 		if (!r.problem) return { e164: r.e164 };
 		if (r.problem === 'no_code') return { message: 'Please start the number with + and your country code.' };
-		if (!plus && !(code && code.dial) && r.code) {
-			return { message: 'Please check this phone number. If it is not a ' + r.code + ' number, start it with its country code.' };
+		if (!plus && !code && raw.replace(/\D/g, '').length >= 6) {
+			return { message: 'Please check this phone number. If it is from another country, start with + and the country code.' };
 		}
 		return { message: 'Please check this phone number.' };
 	}
 
 	function esIsRow(el) {
 		try {
-			const d = getComputedStyle(el).display;
-			return d.indexOf('flex') !== -1 || d.indexOf('grid') !== -1;
+			const s = getComputedStyle(el);
+			if (s.display.indexOf('flex') !== -1) return s.flexDirection.indexOf('column') !== 0;
+			if (s.display.indexOf('grid') === -1) return false;
+			return s.gridAutoFlow.indexOf('column') !== -1
+				|| s.gridTemplateColumns.replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).length > 1;
 		} catch (e) { return false; }
 	}
 
@@ -1301,8 +1699,8 @@
 			el = document.createElement('div');
 			el.className = 'esf-field-error';
 			el.setAttribute('role', 'alert');
-			el.style.cssText = 'color:#b32d2e;font-size:.85em;margin-top:.25rem;';
 			anchor.insertAdjacentElement('afterend', el);
+			esErrorColor(el);
 			input._esPhoneErrEl = el;
 		}
 		el.textContent = message;
@@ -1325,7 +1723,7 @@
 		if (form._esPhonesWatched) return;
 		if (!esPhoneInputs(form).length) return;
 		form._esPhonesWatched = true;
-		esPhoneLib();
+		esPhoneLib().then(function () { esPrefillCode(form); });
 		const onLeave = function (e) {
 			const input = e.target;
 			if (!esIsPhoneField(input)) return;
@@ -1336,10 +1734,14 @@
 			});
 		};
 		const onType = function (e) {
-			const input = e.target;
-			if (!input || !input._esPhoneErr) return;
-			const r = esCheckPhone(input);
-			if (!r || !r.message) esClearPhoneError(form, input);
+			const t = e.target;
+			if (!t) return;
+			const inputs = t._esPhoneErr ? [t] : ES_PHONE_CODE_NAME.test(String(t.name || '')) ? esPhoneInputs(form) : [];
+			inputs.forEach(function (input) {
+				if (!input._esPhoneErr) return;
+				const r = esCheckPhone(input);
+				if (!r || !r.message) esClearPhoneError(form, input);
+			});
 		};
 		form.addEventListener('focusout', onLeave, true);
 		form.addEventListener('input', onType, true);
@@ -2381,5 +2783,17 @@
 	}
 
 	installPreviewLinkGuard();
-	ready(init);
+
+	esDataApi(esHost);
+	function esOpenQueue() {
+		const run = function (fn) {
+			if (typeof fn !== 'function') return;
+			try { fn(esHost); } catch (e) { console.warn('[Emblem Studio] a queued callback threw', e); }
+		};
+		const waiting = Array.isArray(esHost.q) ? esHost.q.slice() : [];
+		esHost.loaded = true;
+		esHost.q = { push: function (fn) { run(fn); return 1; } };
+		waiting.forEach(run);
+	}
+	ready(function () { esOpenQueue(); init(); });
 })();

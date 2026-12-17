@@ -122,7 +122,18 @@ class Emblem_Studio_HTML_Sanitizer {
 
 		$out = (string) preg_replace( '/^(?:<\?xml[^>]*\??>\s*)+/i', '', $out );
 
-		return self::decode_nonascii_entities( $out );
+		return self::restore_placeholders( self::decode_nonascii_entities( $out ) );
+	}
+
+	private static function restore_placeholders( string $html ): string {
+		return (string) preg_replace_callback(
+			'/(?:%7B%7B|\{\{)((?:[A-Za-z0-9_.:\/|-]|%[0-9A-F]{2})*?)(?:%7D%7D|\}\})/i',
+			static function ( array $m ): string {
+				$inside = rawurldecode( $m[1] );
+				return preg_match( '/^[^"\'<>&{}\x00-\x1F]*$/u', $inside ) ? '{{' . $inside . '}}' : $m[0];
+			},
+			$html
+		);
 	}
 
 	private static function must_drop( DOMElement $el ): bool {

@@ -4,7 +4,7 @@ Tags: lead capture, popup, opt-in form, newsletter, lead generation
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.30-beta
+Stable tag: 1.4.33-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -136,6 +136,6 @@ No file in this plugin is minified or compiled.
 
 == Changelog ==
 
-= 1.4.30-beta =
+= 1.4.33-beta =
 
 * First release on WordPress.org.

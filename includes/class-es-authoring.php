@@ -59,12 +59,18 @@ HTML
 - A phone field is <input type="tel" name="phone" autocomplete="tel">.
   Emblem Studio checks the number against its country's rules when the
   visitor leaves the field and again on submit, and sends it as +CC...
-  A number typed without "+" is read with one country: data-es-country="GB"
-  on the field or form, else a country-code field in the form
-  (name="country_code", value "+44"), else the visitor's country or their
-  browser's language. Don't add your own pattern= or phone message; it
-  shows in a .esf-field-error element under the field (style it if you
-  like). data-es-phone-check="off" turns the check off.
+  Always settle the country, because people type no country code. An offer
+  for one country: put data-es-country="GB" on the field. Several countries:
+  put a <select name="country_code"> beside the number, with options like
+  <option value="GB">GB +44</option> and a first <option value="">Code</option>.
+  With neither, the visitor's country or their browser's language is a guess.
+  Don't add your own pattern= or phone message; it shows in a
+  .esf-field-error element under the field, or under its row.
+  data-es-phone-check="off" turns the check off.
+- Leave room for both messages. .esf-error is added as the last thing in the
+  form, .esf-field-error under the phone. Keep them in the normal flow, never
+  position: absolute over a button or a field, and don't fix the card's
+  height. Try it: type "abc" as the phone and leave the field.
 - Pair each input with a <label for="..."> and an autocomplete value.
 - Consent: mark EVERY checkbox that asks the visitor to agree to something
   with data-esf-consent, inside a <label> carrying the exact wording (and a
@@ -111,6 +117,12 @@ NOTES
   <span data-es-live="coupon.discount" data-es-product="ID"
   data-es-coupon="CODE">a discount</span>. The words inside show whenever
   the number isn't safe to show, so write them without digits.
+- The customer's own page can fill in values only it knows. In the HTML,
+  write {{firstname|there}}: a name, then the words shown when there is no
+  value. {{html:badge}} takes simple markup. In CSS use
+  var(--es-data-progress, 0%), never {{ }}. The page can also fill form
+  fields by name, except consent checkboxes. It needs a few lines of code
+  on the site, so tell the person which names you used.
 - An element marked data-es-pointer is told where the cursor is, so CSS
   can react with no script: --es-pointer-dx / --es-pointer-dy (direction,
   -1 to 1), --es-pointer-x / -y (px from its centre), --es-pointer-fx / -fy

@@ -201,6 +201,24 @@ class Emblem_Studio_Asset_Checks {
 			}
 		}
 
+		$placeholders    = self::placeholder_problems( $xpath, $css );
+		$placeholder_msg = [
+			'placeholder_in_css' => [
+				__( 'The CSS contains a {{placeholder}}. Placeholders only work in the HTML, and the browser drops the rule.', 'emblem-studio-lite' ),
+				__( 'In CSS, use var(--es-data-name, fallback) instead.', 'emblem-studio-lite' ),
+			],
+			/* translators: %s: the unreadable placeholder as written in the HTML */
+			'placeholder_bad' => [
+				__( 'A placeholder cannot be read (%s), so visitors see the curly brackets.', 'emblem-studio-lite' ),
+				__( 'Write it like {{firstname|there}}: a name with no spaces, then the words to show when there is no value.', 'emblem-studio-lite' ),
+			],
+		];
+		foreach ( $placeholder_msg as $id => $text ) {
+			if ( isset( $placeholders[ $id ] ) ) {
+				$items[] = self::item( $id, 'error', str_replace( '%s', $placeholders[ $id ], $text[0] ), $text[1] );
+			}
+		}
+
 		$checkbox_counts = [];
 		foreach ( $xpath->query( '//input' ) ?: [] as $input ) {
 			if ( ! $input instanceof DOMElement || self::input_type( $input ) !== 'checkbox' ) {
@@ -331,6 +349,19 @@ class Emblem_Studio_Asset_Checks {
 			);
 		}
 
+		if ( isset( $placeholders['placeholder_no_fallback'] ) ) {
+			$items[] = self::item(
+				'placeholder_no_fallback',
+				'warning',
+				sprintf(
+					/* translators: %s: the placeholder's name as written in the HTML */
+					__( 'The placeholder "%s" has no fallback words, so it leaves a gap whenever the page gives no value.', 'emblem-studio-lite' ),
+					$placeholders['placeholder_no_fallback']
+				),
+				__( 'Add words after a bar, like {{firstname|there}}.', 'emblem-studio-lite' )
+			);
+		}
+
 		if ( $is_form ) {
 			$thanks = $xpath->query( '//*[@data-esf-thankyou or @data-esf-success or @data-osf-thankyou or @data-osf-success]' );
 			if ( ! $thanks || 0 === $thanks->length ) {
@@ -354,6 +385,32 @@ class Emblem_Studio_Asset_Checks {
 		}
 
 		return $items;
+	}
+
+	private static function placeholder_problems( DOMXPath $xpath, string $css ): array {
+		$token = '/\{\{\s*(html:)?\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)\s*(?:\|([^{}]*))?\}\}/';
+		$out = [];
+		if (strpos( $css, '{{' ) !== false) {
+			$out['placeholder_in_css'] = '';
+		}
+		foreach ($xpath->query('//text()[not(parent::style) and not(parent::script)] | //@*') ?: [] as $node) {
+			$value = (string) $node->nodeValue;
+			if (strpos( $value, '{{' ) === false) {
+				continue;
+			}
+			if (preg_match('/\{\{.{0,40}/su', (string) preg_replace($token, '', $value), $bad)) {
+				$out['placeholder_bad'] ??= trim($bad[0]);
+			}
+			if ($node->nodeType === XML_TEXT_NODE && preg_match_all($token, $value, $found, PREG_SET_ORDER)) {
+				foreach ($found as $m) {
+					if ($m[1] === '' && trim($m[3] ?? '') === '') {
+						$out['placeholder_no_fallback'] ??= $m[2];
+					}
+				}
+			}
+		}
+
+		return $out;
 	}
 
 	private static function live_problems( DOMXPath $xpath ): array {
