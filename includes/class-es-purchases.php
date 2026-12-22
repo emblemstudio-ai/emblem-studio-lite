@@ -9,7 +9,13 @@ class Emblem_Studio_Purchases {
 
 	const HOOK_READY = 'emblem_studio_purchases_ready';
 
-	const MAX_WINDOW_DAYS = 30;
+	const BACKFILL_BATCH = 200;
+
+	const BACKFILL_VERSION = 2;
+
+	const BACKFILL_VERSION_OPTION = 'emblemstudio_purchase_backfill_version';
+
+	const BACKFILL_PAGE_OPTION = 'emblemstudio_purchase_backfill_page';
 
 	const SALT_OPTION = 'emblemstudio_purchase_salt';
 
@@ -24,6 +30,7 @@ class Emblem_Studio_Purchases {
 		add_action( self::HOOK_PUSH, [ __CLASS__, 'fire_ready' ] );
 		add_action( 'update_option_' . self::ENABLED_OPTION, [ __CLASS__, 'on_switch' ], 10, 2 );
 		add_action( 'add_option_' . self::ENABLED_OPTION, [ __CLASS__, 'on_switch' ], 10, 2 );
+		add_action( 'init', [ __CLASS__, 'maybe_rerun_backfill' ], 30 );
 
 		add_action( 'woocommerce_payment_complete', [ __CLASS__, 'record' ], 20, 1 );
 		add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'record' ], 20, 1 );
@@ -44,27 +51,60 @@ class Emblem_Studio_Purchases {
 	}
 
 	public static function on_switch( $old, $new ): void {
-		if ( (string) $new === '1' && ! wp_next_scheduled( self::BACKFILL_HOOK ) ) {
+		if ( (string) $new === '1' ) {
+			self::start_backfill();
+		}
+	}
+
+	public static function start_backfill(): void {
+		update_option( self::BACKFILL_PAGE_OPTION, 1, false );
+		update_option( self::BACKFILL_VERSION_OPTION, self::BACKFILL_VERSION, false );
+		if ( ! wp_next_scheduled( self::BACKFILL_HOOK ) ) {
 			wp_schedule_single_event( time() + 30, self::BACKFILL_HOOK );
 		}
 	}
 
-	public static function run_backfill(): void {
-		self::backfill();
+	public static function maybe_rerun_backfill(): void {
+		if ( get_option( self::ENABLED_OPTION ) !== '1' ) {
+			return;
+		}
+		if ( (int) get_option( self::BACKFILL_VERSION_OPTION, 0 ) >= self::BACKFILL_VERSION ) {
+			return;
+		}
+		if ( self::enabled() ) {
+			self::start_backfill();
+		}
 	}
 
-	public static function backfill( int $days = self::MAX_WINDOW_DAYS ): int {
+	public static function run_backfill(): void {
+		$page = max( 1, (int) get_option( self::BACKFILL_PAGE_OPTION, 1 ) );
+		$done = self::backfill( $page );
+
+		if ( $done >= self::BACKFILL_BATCH ) {
+			update_option( self::BACKFILL_PAGE_OPTION, $page + 1, false );
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::BACKFILL_HOOK );
+			return;
+		}
+		delete_option( self::BACKFILL_PAGE_OPTION );
+	}
+
+	public static function backfill( int $page = 1 ): int {
 		if ( ! self::enabled() || ! function_exists( 'wc_get_orders' ) ) {
+			return 0;
+		}
+		$since = self::first_signup_ts();
+		if ( $since === null ) {
 			return 0;
 		}
 
 		$orders = wc_get_orders( [
-			'limit'        => 500,
+			'limit'        => self::BACKFILL_BATCH,
+			'paged'        => max( 1, $page ),
 			'status'       => function_exists( 'wc_get_is_paid_statuses' ) ? wc_get_is_paid_statuses() : [ 'processing', 'completed' ],
-			'date_created' => '>' . ( time() - ( max( 1, $days ) * DAY_IN_SECONDS ) ),
+			'date_created' => '>=' . $since,
 			'return'       => 'ids',
 			'orderby'      => 'date',
-			'order'        => 'DESC',
+			'order'        => 'ASC',
 		] );
 
 		$done = 0;
@@ -74,6 +114,17 @@ class Emblem_Studio_Purchases {
 		}
 
 		return $done;
+	}
+
+	private static function first_signup_ts(): ?int {
+		global $wpdb;
+		$first = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(created_at) FROM %i WHERE is_bot = 0', Emblem_Studio_Install::table( 'leads' ) ) );
+		if ( ! is_string( $first ) || $first === '' ) {
+			return null;
+		}
+		$ts = strtotime( get_gmt_from_date( $first ) . ' UTC' );
+
+		return $ts === false ? null : $ts;
 	}
 
 	public static function record( $order_id ): void {
@@ -170,15 +221,13 @@ class Emblem_Studio_Purchases {
 			return [];
 		}
 
-		$oldest      = gmdate( 'Y-m-d H:i:s', $paid_ts - ( self::MAX_WINDOW_DAYS * DAY_IN_SECONDS ) );
-		$oldest      = get_date_from_gmt( $oldest );
 		$before      = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $paid_ts ) );
 		$table       = Emblem_Studio_Install::table( 'leads' );
 		$placeholder = implode( ',', array_fill( 0, count( $emails ), '%s' ) );
-		$args        = array_merge( [ $table ], $emails, [ $oldest, $before ] );
+		$args        = array_merge( [ $table ], $emails, [ $before ] );
 
 		$sql = "SELECT id, saas_lead_id, created_at FROM %i
-			WHERE email IN ({$placeholder}) AND is_bot = 0 AND created_at >= %s AND created_at <= %s
+			WHERE email IN ({$placeholder}) AND is_bot = 0 AND created_at <= %s
 			ORDER BY created_at DESC LIMIT 20";
 
 		return (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql is a fixed string whose only interpolation is $placeholder, a list of %s placeholders built with array_fill(), one per email; the table goes in through %i.
