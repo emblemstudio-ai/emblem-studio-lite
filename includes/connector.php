@@ -870,6 +870,7 @@ final class Emblem_Studio_SaaS_Connector
             'site_id' => $cfg['site_id'],
             'token'   => $cfg['site_token'],
             'forms'   => $forms,
+            'klaviyo_account' => class_exists('Emblem_Studio_Klaviyo') ? Emblem_Studio_Klaviyo::settings_account() : null,
             'timezone' => self::wp_timezone(),
         ]);
     }
@@ -1481,6 +1482,9 @@ final class Emblem_Studio_SaaS_Connector
                 'active_from'          => $a['active_from'] ?? null,
                 'active_until'         => $a['active_until'] ?? null,
             ];
+            if (is_array($a['klaviyo'] ?? null)) {
+                $fields['klaviyo'] = $a['klaviyo'];
+            }
 
             $new_id = (int) Emblem_Studio_Form_Repo::save($fields, $local_id ?: null);
             if ($new_id) {
@@ -1495,6 +1499,10 @@ final class Emblem_Studio_SaaS_Connector
                     Emblem_Studio_Form_Repo::set_archived_at($new_id, empty($a['archived_at']) ? null : (string) $a['archived_at']);
                 }
             }
+        }
+
+        if (class_exists('Emblem_Studio_Klaviyo') && is_array($data['klaviyo_account'] ?? null)) {
+            Emblem_Studio_Klaviyo::remember_settings_account($data['klaviyo_account']);
         }
 
         $received = [];

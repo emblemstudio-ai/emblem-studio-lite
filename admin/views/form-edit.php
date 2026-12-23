@@ -1129,7 +1129,90 @@ $check_groups = [
 
 		</div>
 
+		<?php if ( class_exists( 'Emblem_Studio_Klaviyo_Admin' ) ) { require EMBLEM_STUDIO_PATH . 'admin/views/_partials/klaviyo-connect.php'; } ?>
 
+		<?php
+		$webhook_rows  = Emblem_Studio_Webhooks::for_form( $f );
+		$webhook_limit = Emblem_Studio_Caps::limit( 'webhooks_per_asset' );
+		$test_nonce    = wp_create_nonce( 'es_test_webhook' );
+		?>
+		<div class="es-connect-card">
+			<header class="es-connect-card-head">
+				<div class="es-connect-card-titles">
+					<h2 class="es-connect-card-title"><?php esc_html_e( 'Webhooks', 'emblem-studio-lite' ); ?></h2>
+					<span class="es-connect-card-tag"><?php esc_html_e( 'Sends each sign-up to an address you choose', 'emblem-studio-lite' ); ?></span>
+				</div>
+			</header>
+			<?php if ( $webhook_limit === 1 ) : ?>
+			<p class="description" style="margin-top:0;"><?php esc_html_e( 'Each sign-up is sent to the address below, right after it is saved. The address must start with https. If you add a secret, each request is signed with it, so the receiving side can check it came from this site (HMAC-SHA256, in the X-ES-Signature header). Lite sends to one address. Connect a free Emblem Studio account to send to as many as you need.', 'emblem-studio-lite' ); ?></p>
+			<?php else : ?>
+			<p class="description" style="margin-top:0;"><?php esc_html_e( 'Each sign-up is sent to every address below, right after it is saved. Add as many as you need. Each address must start with https. If you add a secret, each request is signed with it, so the receiving side can check it came from this site (HMAC-SHA256, in the X-ES-Signature header).', 'emblem-studio-lite' ); ?></p>
+			<?php endif; ?>
+
+			<div class="es-webhook-list" data-test-nonce="<?php echo esc_attr( $test_nonce ); ?>" data-limit="<?php echo (int) $webhook_limit; ?>">
+				<?php foreach ( $webhook_rows as $i => $row ) : ?>
+					<div class="es-webhook-row">
+						<div class="es-webhook-row-head">
+							<label class="es-webhook-active">
+								<input type="checkbox" class="es-toggle-input" name="webhooks[<?php echo (int) $i; ?>][active]" value="1" <?php checked( ! empty( $row['active'] ) ); ?>>
+								<span><?php esc_html_e( 'Active', 'emblem-studio-lite' ); ?></span>
+							</label>
+							<button type="button" class="button button-link-delete es-webhook-remove" title="<?php esc_attr_e( 'Remove this webhook', 'emblem-studio-lite' ); ?>">×</button>
+						</div>
+						<div class="es-webhook-grid">
+							<div class="es-webhook-field es-webhook-field-url">
+								<label><?php esc_html_e( 'URL', 'emblem-studio-lite' ); ?></label>
+								<input type="url" name="webhooks[<?php echo (int) $i; ?>][url]" value="<?php echo esc_attr( $row['url'] ); ?>" placeholder="https://hooks.example.com/abc">
+							</div>
+							<div class="es-webhook-field es-webhook-field-secret">
+								<label><?php esc_html_e( 'Signing secret', 'emblem-studio-lite' ); ?> <span class="es-webhook-opt">(<?php esc_html_e( 'optional', 'emblem-studio-lite' ); ?>)</span></label>
+								<input type="text" name="webhooks[<?php echo (int) $i; ?>][secret]" value="<?php echo esc_attr( $row['secret'] ); ?>" placeholder="<?php esc_attr_e( 'any string; leave blank to skip HMAC', 'emblem-studio-lite' ); ?>">
+							</div>
+						</div>
+						<div class="es-webhook-field">
+							<label><?php esc_html_e( 'Custom headers', 'emblem-studio-lite' ); ?> <span class="es-webhook-opt">(<?php esc_html_e( 'one per line, "Key: value"', 'emblem-studio-lite' ); ?>)</span></label>
+							<textarea name="webhooks[<?php echo (int) $i; ?>][headers]" rows="2" placeholder="Authorization: Bearer xxxxx&#10;X-Custom-Header: foo"><?php echo esc_textarea( $row['headers'] ); ?></textarea>
+						</div>
+						<div class="es-webhook-actions">
+							<button type="button" class="button es-webhook-test"><?php esc_html_e( 'Send test', 'emblem-studio-lite' ); ?></button>
+							<span class="es-webhook-test-result"></span>
+						</div>
+					</div>
+				<?php endforeach; ?>
+			</div>
+
+			<button type="button" class="button es-webhook-add"<?php echo ( $webhook_limit > 0 && count( $webhook_rows ) >= $webhook_limit ) ? ' hidden' : ''; ?>>+ <?php esc_html_e( 'Add webhook', 'emblem-studio-lite' ); ?></button>
+
+			<template class="es-webhook-template">
+				<div class="es-webhook-row">
+					<div class="es-webhook-row-head">
+						<label class="es-webhook-active">
+							<input type="checkbox" class="es-toggle-input" name="webhooks[__INDEX__][active]" value="1" checked>
+							<span><?php esc_html_e( 'Active', 'emblem-studio-lite' ); ?></span>
+						</label>
+						<button type="button" class="button button-link-delete es-webhook-remove" title="<?php esc_attr_e( 'Remove this webhook', 'emblem-studio-lite' ); ?>">×</button>
+					</div>
+					<div class="es-webhook-grid">
+						<div class="es-webhook-field es-webhook-field-url">
+							<label><?php esc_html_e( 'URL', 'emblem-studio-lite' ); ?></label>
+							<input type="url" name="webhooks[__INDEX__][url]" placeholder="https://hooks.example.com/abc">
+						</div>
+						<div class="es-webhook-field es-webhook-field-secret">
+							<label><?php esc_html_e( 'Signing secret', 'emblem-studio-lite' ); ?> <span class="es-webhook-opt">(<?php esc_html_e( 'optional', 'emblem-studio-lite' ); ?>)</span></label>
+							<input type="text" name="webhooks[__INDEX__][secret]" placeholder="<?php esc_attr_e( 'any string; leave blank to skip HMAC', 'emblem-studio-lite' ); ?>">
+						</div>
+					</div>
+					<div class="es-webhook-field">
+						<label><?php esc_html_e( 'Custom headers', 'emblem-studio-lite' ); ?> <span class="es-webhook-opt">(<?php esc_html_e( 'one per line, "Key: value"', 'emblem-studio-lite' ); ?>)</span></label>
+						<textarea name="webhooks[__INDEX__][headers]" rows="2" placeholder="Authorization: Bearer xxxxx&#10;X-Custom-Header: foo"></textarea>
+					</div>
+					<div class="es-webhook-actions">
+						<button type="button" class="button es-webhook-test"><?php esc_html_e( 'Send test', 'emblem-studio-lite' ); ?></button>
+						<span class="es-webhook-test-result"></span>
+					</div>
+				</div>
+			</template>
+		</div>
 		</section>
 
 

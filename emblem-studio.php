@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Emblem Studio Lite
  * Description:       On-site forms, popups and ribbons that convert — hand-authored HTML/CSS, with FunnelKit Automations integration.
- * Version:           1.4.34-beta
+ * Version:           1.4.40-beta
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Plugin URI:        https://emblemstudio.ai/
@@ -29,7 +29,7 @@ if ( defined( 'EMBLEM_STUDIO_VERSION' ) ) {
 	return;
 }
 
-define( 'EMBLEM_STUDIO_VERSION', '1.4.34-beta' );
+define( 'EMBLEM_STUDIO_VERSION', '1.4.40-beta' );
 define( 'EMBLEM_STUDIO_DB_VERSION', '54' );
 define( 'EMBLEM_STUDIO_FILE', __FILE__ );
 define( 'EMBLEM_STUDIO_PATH', plugin_dir_path( __FILE__ ) );
@@ -92,16 +92,15 @@ if ( Emblem_Studio_Caps::is_lite() && file_exists( EMBLEM_STUDIO_PATH . 'include
 	require_once EMBLEM_STUDIO_PATH . 'includes/connector.php';
 }
 
+require_once EMBLEM_STUDIO_PATH . 'includes/class-es-webhooks.php';
+require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo.php';
+require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo-delivery.php';
+require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo-admin.php';
+add_action( 'init', [ 'Emblem_Studio_Klaviyo_Delivery', 'init' ] );
+Emblem_Studio_Klaviyo_Admin::init();
+
 if ( Emblem_Studio_Caps::has( 'ab' ) ) {
 	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-ab.php';
-}
-if ( Emblem_Studio_Caps::has( 'webhooks' ) ) {
-	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-webhooks.php';
-}
-if ( Emblem_Studio_Caps::has( 'klaviyo' ) ) {
-	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo.php';
-	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo-delivery.php';
-	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-klaviyo-admin.php';
 }
 if ( Emblem_Studio_Caps::has( 'linked_forms' ) ) {
 	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-connections.php';

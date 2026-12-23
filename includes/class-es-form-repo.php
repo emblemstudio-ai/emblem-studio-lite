@@ -266,6 +266,10 @@ class Emblem_Studio_Form_Repo {
 			$row['webhooks'] = $clean ? wp_json_encode( $clean ) : null;
 		}
 
+		if ( array_key_exists( 'klaviyo', $data ) && is_array( $data['klaviyo'] ) && class_exists( 'Emblem_Studio_Klaviyo' ) ) {
+			$previous       = Emblem_Studio_Klaviyo::settings_for( $id ? self::find( (int) $id ) : null );
+			$row['klaviyo'] = wp_json_encode( Emblem_Studio_Klaviyo::sanitize( $data['klaviyo'], $previous ) );
+		}
 
 		if ( array_key_exists( 'connections', $data ) && class_exists( 'Emblem_Studio_Connections' ) ) {
 			$clean = Emblem_Studio_Connections::sanitize( is_array( $data['connections'] ) ? $data['connections'] : [] );
@@ -537,6 +541,7 @@ class Emblem_Studio_Form_Repo {
 			'funnelkit_enabled'    => ! empty( $form->funnelkit_enabled ) ? 1 : 0,
 			'funnelkit_contact_status' => Emblem_Studio_FunnelKit_Upsert::contact_status( $form->funnelkit_contact_status ?? null ),
 			'webhooks'             => class_exists( 'Emblem_Studio_Webhooks' ) ? Emblem_Studio_Webhooks::for_form( $form ) : [],
+			'klaviyo'              => Emblem_Studio_Klaviyo::settings_for( $form ),
 			'connections'          => class_exists( 'Emblem_Studio_Connections' ) ? Emblem_Studio_Connections::for_form( $form ) : null,
 			'active_from'          => $form->active_from  ? (string) $form->active_from  : null,
 			'active_until'         => $form->active_until ? (string) $form->active_until : null,
@@ -657,6 +662,9 @@ class Emblem_Studio_Form_Repo {
 		$data['funnelkit_contact_status'] = Emblem_Studio_FunnelKit_Upsert::contact_status( $source->funnelkit_contact_status ?? null );
 		$data['webhooks']         = class_exists( 'Emblem_Studio_Webhooks' ) ? Emblem_Studio_Webhooks::for_form( $source ) : [];
 		$data['connections']      = class_exists( 'Emblem_Studio_Connections' ) ? Emblem_Studio_Connections::for_form( $source ) : null;
+		if ( class_exists( 'Emblem_Studio_Klaviyo' ) ) {
+			$data['klaviyo'] = Emblem_Studio_Klaviyo::settings_for( $source );
+		}
 
 		$new_id = self::save( $data );
 		return $new_id ?: null;

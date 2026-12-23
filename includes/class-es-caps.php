@@ -8,8 +8,6 @@ class Emblem_Studio_Caps {
 	private const MATRIX = [
 		'full' => [
 			'ab'               => true,
-			'webhooks'         => true,
-			'klaviyo'          => true,
 			'linked_forms'     => true,
 			'revisions'        => true,
 			'auto_shells'      => true,
@@ -21,8 +19,6 @@ class Emblem_Studio_Caps {
 		],
 		'lite' => [
 			'ab'               => false,
-			'webhooks'         => false,
-			'klaviyo'          => false,
 			'linked_forms'     => false,
 			'revisions'        => false,
 			'auto_shells'      => false,
@@ -33,6 +29,22 @@ class Emblem_Studio_Caps {
 			'design_system'    => false,
 		],
 	];
+
+	private const LIMITS = [
+		'full' => [
+			'webhooks_per_asset' => 0,
+		],
+		'lite' => [
+			'webhooks_per_asset' => 1,
+		],
+	];
+
+	public static function limit( string $name, ?string $edition = null ): int {
+		$e = $edition ?? self::edition();
+		$e = isset( self::LIMITS[ $e ] ) ? $e : 'full';
+
+		return (int) ( self::LIMITS[ $e ][ $name ] ?? 0 );
+	}
 
 	public static function edition(): string {
 		if ( defined( 'EMBLEM_STUDIO_LITE_BUILD' ) ) {

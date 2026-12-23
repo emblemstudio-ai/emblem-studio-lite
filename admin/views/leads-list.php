@@ -17,6 +17,12 @@ $pages  = max( 1, (int) ceil( $total / Emblem_Studio_Leads::PER_PAGE ) );
 $consents = Emblem_Studio_Consent_Log::for_leads( array_map( 'intval', wp_list_pluck( (array) $rows, 'id' ) ) );
 $es_klaviyo_rows = [];
 $es_delete_note  = __( 'Delete this lead from Emblem Studio? The record of what they agreed to is kept. If this person asked to have their data deleted, use Tools > Erase Personal Data instead. The FunnelKit contact is not affected.', 'emblem-studio-lite' );
+if ( class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) ) {
+	$es_klaviyo_rows = Emblem_Studio_Klaviyo_Delivery::for_leads( array_map( 'intval', wp_list_pluck( (array) $rows, 'id' ) ) );
+	if ( Emblem_Studio_Klaviyo::configured() ) {
+		$es_delete_note = __( 'Delete this lead from Emblem Studio? The record of what they agreed to is kept. If this person asked to have their data deleted, use Tools > Erase Personal Data instead. The FunnelKit and Klaviyo contacts are not affected.', 'emblem-studio-lite' );
+	}
+}
 
 $counts = Emblem_Studio_Leads::counts_by_kind( $filters );
 
@@ -173,6 +179,50 @@ $status_labels = [
 	<?php if ( isset( $_GET['lead_retry_off'] ) ) : ?>
 		<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'FunnelKit is switched off for this asset, so there is nowhere to send this lead. Turn it on in the settings for this asset first.', 'emblem-studio-lite' ); ?></p></div>
 	<?php endif; ?>
+	<?php if ( isset( $_GET['klaviyo_retried'] ) && class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) ) :
+		$es_k_out = sanitize_key( wp_unslash( (string) $_GET['klaviyo_retried'] ) );
+		$es_k_msg = [
+			'sent'    => __( 'Sent to Klaviyo.', 'emblem-studio-lite' ),
+			'pending' => __( 'Klaviyo could not take it right now. It will be tried again by itself.', 'emblem-studio-lite' ),
+			'busy'    => __( 'This lead is being sent to Klaviyo right now. Check again in a moment.', 'emblem-studio-lite' ),
+			'failed'  => __( 'Klaviyo refused this lead. Open the lead to see why.', 'emblem-studio-lite' ),
+		][ $es_k_out ] ?? __( 'This lead is not sent to Klaviyo. Open the lead to see why.', 'emblem-studio-lite' );
+	?>
+		<div class="notice <?php echo $es_k_out === 'sent' ? 'notice-success' : 'notice-warning'; ?> is-dismissible"><p><?php echo esc_html( $es_k_msg ); ?></p></div>
+	<?php endif; ?>
+	<?php if ( class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) ) :
+		$es_k_note = '';
+		if ( isset( $_GET['klaviyo_off'] ) ) {
+			$es_k_note = __( 'Klaviyo is not connected on this site. Connect it in Emblem Studio, Settings, first.', 'emblem-studio-lite' );
+		} elseif ( isset( $_GET['klaviyo_all'] ) ) {
+			$es_k_queued = absint( $_GET['klaviyo_all'] );
+			$es_k_left   = absint( $_GET['klaviyo_left'] ?? 0 );
+			$es_k_note = $es_k_queued === 0
+				? __( 'None of these could be sent again. Open a lead to see why.', 'emblem-studio-lite' )
+				/* translators: %d: number of leads */
+				: sprintf( _n( 'Sending %d lead to Klaviyo again. Its status updates within ten minutes.', 'Sending %d leads to Klaviyo again. Their status updates within ten minutes.', $es_k_queued, 'emblem-studio-lite' ), $es_k_queued );
+			if ( $es_k_left > 0 ) {
+				/* translators: %d: number of leads still waiting */
+				$es_k_note .= ' ' . sprintf( _n( '%d more is waiting: press again once these are done.', '%d more are waiting: press again once these are done.', $es_k_left, 'emblem-studio-lite' ), $es_k_left );
+			}
+		}
+		$es_k_failed = Emblem_Studio_Klaviyo_Delivery::failed_count();
+		if ( $es_k_failed > 0 || $es_k_note !== '' ) :
+	?>
+		<div class="notice notice-warning es-klaviyo-failed" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+			<p><?php
+				if ( $es_k_note !== '' ) {
+					echo esc_html( $es_k_note );
+				} else {
+					/* translators: %d: number of leads */
+					echo esc_html( sprintf( _n( '%d lead did not reach Klaviyo.', '%d leads did not reach Klaviyo.', $es_k_failed, 'emblem-studio-lite' ), $es_k_failed ) );
+				}
+			?></p>
+			<?php if ( $es_k_failed > 0 && current_user_can( 'manage_options' ) ) : ?>
+				<p><a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=es_klaviyo_retry_all' ), 'es_klaviyo_retry_all' ) ); ?>"><?php esc_html_e( 'Send them all again', 'emblem-studio-lite' ); ?></a></p>
+			<?php endif; ?>
+		</div>
+	<?php endif; endif; ?>
 	<?php if ( isset( $_GET['lead_retry_failed'] ) ) : ?>
 		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Could not retry lead. It may have been deleted.', 'emblem-studio-lite' ); ?></p></div>
 	<?php endif; ?>
@@ -235,6 +285,13 @@ $status_labels = [
 						<span class="es-lead-status-pill <?php echo esc_attr( $status_class ); ?>"><?php echo esc_html( $status_text ); ?></span>
 						<?php if ( $is_bot_row ) : ?>
 							<div class="es-lead-bot-note"><?php esc_html_e( 'Not sent to CRM', 'emblem-studio-lite' ); ?><?php if ( ! empty( $r->ip ) ) : ?> · <code><?php echo esc_html( (string) $r->ip ); ?></code><?php endif; ?></div>
+						<?php endif; ?>
+						<?php if ( isset( $es_klaviyo_rows[ (int) $r->id ] ) ) :
+							$es_kr = $es_klaviyo_rows[ (int) $r->id ];
+						?>
+							<div class="es-lead-bot-note" title="<?php echo esc_attr( (string) ( $es_kr->error ?: $es_kr->note ) ); ?>">
+								<?php /* translators: %s: Klaviyo status, e.g. Sent */ echo esc_html( sprintf( __( 'Klaviyo: %s', 'emblem-studio-lite' ), Emblem_Studio_Klaviyo_Delivery::label( (string) $es_kr->status ) ) ); ?>
+							</div>
 						<?php endif; ?>
 					</td>
 					<td><?php echo esc_html( mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $r->created_at ) ); ?></td>
@@ -311,6 +368,19 @@ $status_labels = [
 										}
 										?>
 									</dd>
+									<?php if ( class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) && ( isset( $es_klaviyo_rows[ (int) $r->id ] ) || Emblem_Studio_Klaviyo::configured() ) && ! $is_bot_row ) :
+										$es_kr = $es_klaviyo_rows[ (int) $r->id ] ?? null;
+									?>
+										<dt><?php esc_html_e( 'Klaviyo', 'emblem-studio-lite' ); ?></dt>
+										<dd>
+											<?php echo esc_html( $es_kr ? Emblem_Studio_Klaviyo_Delivery::label( (string) $es_kr->status ) : __( 'Not sent', 'emblem-studio-lite' ) ); ?>
+											<?php if ( $es_kr && ! empty( $es_kr->error ) ) : ?><br><?php echo esc_html( (string) $es_kr->error ); ?><?php endif; ?>
+											<?php if ( $es_kr && ! empty( $es_kr->note ) ) : ?><br><em><?php echo esc_html( (string) $es_kr->note ); ?></em><?php endif; ?>
+											<?php if ( ! $es_kr || ! in_array( $es_kr->status, [ Emblem_Studio_Klaviyo_Delivery::SENT, Emblem_Studio_Klaviyo_Delivery::WAITING ], true ) ) : ?>
+												<br><a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=es_klaviyo_retry&id=' . (int) $r->id ), 'es_klaviyo_retry_' . (int) $r->id ) ); ?>"><?php esc_html_e( 'Send to Klaviyo again', 'emblem-studio-lite' ); ?></a>
+											<?php endif; ?>
+										</dd>
+									<?php endif; ?>
 									<?php if ( ! empty( $r->ip ) ) : ?>
 										<dt><?php esc_html_e( 'IP', 'emblem-studio-lite' ); ?></dt>
 										<dd><code><?php echo esc_html( (string) $r->ip ); ?></code></dd>

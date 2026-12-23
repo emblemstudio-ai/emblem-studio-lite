@@ -524,6 +524,10 @@ class Emblem_Studio_Ajax {
 			Emblem_Studio_Webhooks::send_for_form( $form_for_hooks, $webhook_payload );
 		}
 
+		if ( class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) ) {
+			$page_url = $post_id ? get_permalink( $post_id ) : '';
+			Emblem_Studio_Klaviyo_Delivery::queue( $lead_id, [ 'shell' => $shell, 'page_url' => is_string( $page_url ) ? $page_url : '' ] );
+		}
 
 		wp_send_json_success( [
 			'mode'             => $form->success_mode,

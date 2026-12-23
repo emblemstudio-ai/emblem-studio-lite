@@ -4,11 +4,11 @@ Tags: lead capture, popup, opt-in form, newsletter, lead generation
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.34-beta
+Stable tag: 1.4.40-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Opt-in forms and popups you design in your own HTML and CSS. Leads are saved on your site and can go straight to FunnelKit Automations.
+Opt-in forms and popups you design in your own HTML and CSS. Leads are saved on your site and can go straight to FunnelKit Automations, Klaviyo or a webhook.
 
 == Description ==
 
@@ -25,6 +25,8 @@ You write the form in plain HTML and CSS, by hand or with help from your own AI 
 * **Your own HTML and CSS.** Each form renders inside a Shadow DOM, so your theme cannot restyle it and its styles cannot leak into your theme.
 * **Leads saved on your site first.** Every signup is stored in your WordPress database. You can export it as a CSV file at any time.
 * **FunnelKit Automations.** When FunnelKit Automations is active on the same site, new leads are added to it as contacts, with your tags and lists.
+* **Klaviyo.** Paste a Klaviyo private API key, and each form can add new leads to the Klaviyo lists you pick, with their consent.
+* **One webhook per form.** Send each signup to an address of your choice, signed with a secret if you want.
 * **Bot filtering.** Known crawlers, AI scrapers and headless browsers are not counted as visitors, and spam signups are caught by a hidden field.
 * **Views and signups per form.** See how often each form was shown and how many people signed up.
 * **Nothing loads where nothing shows.** Pages without a form do not load the plugin's scripts or styles.
@@ -113,7 +115,22 @@ Yes. The plugin asks common speed plugins not to delay its script, so forms appe
 
 == External services ==
 
-Lite does not contact any outside service until you choose to connect your site to an Emblem Studio account. Nothing below happens on a site that is not connected.
+Lite does not contact any outside service on its own. It only does so when you turn on one of the services below.
+
+= Klaviyo =
+
+When you add a Klaviyo private API key in the plugin's settings, the plugin uses Klaviyo at https://a.klaviyo.com. It checks the key and reads your Klaviyo lists and custom fields, so you can pick them for a form. After that, when someone signs up on a form that sends to Klaviyo, your site sends Klaviyo their email address, the other fields the form is set to send, whether they agreed to marketing, the form's name, and the page they signed up on. Klaviyo also receives a "Form Submitted" event with the form's answers. Nothing goes to Klaviyo until you add a key and switch it on for a form.
+
+Klaviyo terms of service: https://www.klaviyo.com/legal/terms-of-service
+Klaviyo privacy policy: https://www.klaviyo.com/legal/privacy-notice
+
+= Webhooks =
+
+When you add a webhook address to a form, each signup on that form is sent to that address: the fields the visitor filled in, the form's name and ID, the page they came from, how the visit reached your site (such as campaign tags), your site's address and the time. The address is one you choose, so its owner's terms and privacy policy apply.
+
+= Emblem Studio service =
+
+Nothing in this section happens until you choose to connect your site to an Emblem Studio account.
 
 When you connect, the plugin uses the Emblem Studio service at https://emblemstudio.ai. It is used to store, show and report on your forms from your Emblem Studio account.
 
@@ -136,6 +153,6 @@ No file in this plugin is minified or compiled.
 
 == Changelog ==
 
-= 1.4.34-beta =
+= 1.4.40-beta =
 
 * First release on WordPress.org.

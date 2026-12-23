@@ -2694,6 +2694,12 @@
 		const addBtn = document.querySelector('.es-webhook-add');
 		const testNonce = list.getAttribute('data-test-nonce') || '';
 		const ajaxUrl = (window.ajaxurl || '/wp-admin/admin-ajax.php');
+		const limit = parseInt(list.getAttribute('data-limit') || '0', 10) || 0;
+
+		function syncAddButton() {
+			if (!addBtn) return;
+			addBtn.hidden = limit > 0 && list.querySelectorAll('.es-webhook-row').length >= limit;
+		}
 
 		function nextIndex() {
 			let max = -1;
@@ -2717,6 +2723,7 @@
 					const firstUrl = row.querySelector('input[type="url"]');
 					if (firstUrl) firstUrl.focus();
 				}
+				syncAddButton();
 			});
 		}
 
@@ -2726,6 +2733,7 @@
 			const row = btn.closest('.es-webhook-row');
 			if (row && confirm('Remove this webhook?')) {
 				row.remove();
+				syncAddButton();
 			}
 		});
 

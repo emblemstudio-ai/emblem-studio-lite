@@ -1721,6 +1721,12 @@ class Emblem_Studio_Admin {
 			$data['connections'] = [];
 		}
 
+		if ( class_exists( 'Emblem_Studio_Klaviyo_Admin' ) ) {
+			$klaviyo = Emblem_Studio_Klaviyo_Admin::from_post();
+			if ( $klaviyo !== null ) {
+				$data['klaviyo'] = $klaviyo;
+			}
+		}
 
 		$new_id = Emblem_Studio_Form_Repo::save( $data, $id ?: null );
 

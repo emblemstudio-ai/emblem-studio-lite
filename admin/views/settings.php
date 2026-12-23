@@ -161,6 +161,9 @@ $logs   = Emblem_Studio_Logger::recent( 50 );
 		<?php submit_button( __( 'Save Settings', 'emblem-studio-lite' ) ); ?>
 	</form>
 
+	<?php if ( class_exists( 'Emblem_Studio_Klaviyo_Admin' ) ) : ?>
+		<div style="margin-top:2em;"><?php require EMBLEM_STUDIO_PATH . 'admin/views/_partials/klaviyo-settings.php'; ?></div>
+	<?php endif; ?>
 
 	<h2 style="margin-top:2em;"><?php esc_html_e( 'Recent log entries', 'emblem-studio-lite' ); ?></h2>
 	<?php if ( empty( $logs ) ) : ?>

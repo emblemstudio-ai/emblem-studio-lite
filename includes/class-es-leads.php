@@ -271,6 +271,9 @@ class Emblem_Studio_Leads {
 	}
 
 	private static function forget_deliveries( int $id ): void {
+		if ( class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) ) {
+			Emblem_Studio_Klaviyo_Delivery::forget_lead( $id );
+		}
 	}
 
 	public static function delete_by_saas_id( int $saas_lead_id ): bool {
@@ -316,6 +319,9 @@ class Emblem_Studio_Leads {
 		}
 
 		$pushed = self::push_to_connections( $lead );
+		if ( class_exists( 'Emblem_Studio_Klaviyo_Delivery' ) ) {
+			Emblem_Studio_Klaviyo_Delivery::queue( $lead_id );
+		}
 		return $pushed;
 	}
 
