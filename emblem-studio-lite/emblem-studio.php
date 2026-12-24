@@ -6,8 +6,8 @@
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Plugin URI:        https://emblemstudio.ai/
- * Author:            Emblem Studio
- * Author URI:        https://emblemstudio.ai/
+ * Author:            Serenichron
+ * Author URI:        https://serenichron.com/
  * License:           GPL-2.0-or-later
  * Text Domain:       emblem-studio-lite
  */
