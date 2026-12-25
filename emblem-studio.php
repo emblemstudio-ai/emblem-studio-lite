@@ -30,7 +30,7 @@ if ( defined( 'EMBLEM_STUDIO_VERSION' ) ) {
 }
 
 define( 'EMBLEM_STUDIO_VERSION', '1.4.40-beta' );
-define( 'EMBLEM_STUDIO_DB_VERSION', '54' );
+define( 'EMBLEM_STUDIO_DB_VERSION', '56' );
 define( 'EMBLEM_STUDIO_FILE', __FILE__ );
 define( 'EMBLEM_STUDIO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'EMBLEM_STUDIO_URL', plugin_dir_url( __FILE__ ) );

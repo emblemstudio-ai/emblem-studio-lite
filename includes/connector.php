@@ -966,7 +966,7 @@ final class Emblem_Studio_SaaS_Connector
 
         $cols = $kind === 'events'
             ? 'id, form_id, event_type, type, click_target, variant, post_id, ua, ip, visitor, created_at'
-            : 'id, form_id, email, extra_fields, funnelkit_contact_id, funnelkit_pushed, error, is_bot, bot_signals, ip, created_at';
+            : 'id, form_id, email, extra_fields, funnelkit_contact_id, funnelkit_pushed, error, is_bot, bot_signals, source, ip, created_at';
 
         $origin_col = $kind === 'events' ? 'saas_event_id' : 'saas_lead_id';
 
@@ -1058,6 +1058,7 @@ final class Emblem_Studio_SaaS_Connector
             'error'                => $row->error,
             'is_bot'               => (int) $row->is_bot,
             'bot_signals'          => $row->bot_signals ?? null,
+            'source'               => $row->source ?? null,
             'ip'                   => $row->ip,
             'created_at'           => get_gmt_from_date((string) $row->created_at),
         ];
@@ -1699,17 +1700,53 @@ final class Emblem_Studio_SaaS_Connector
             return true;
         }
         $after = (int) get_option('es_saas_pull_leads_after', 0);
+        $watermark = $after;
         do {
             $data = self::pull_post($cfg, '/v1/embed/export/leads', ['after_id' => $after]);
-            if (empty($data['leads']) || ! is_array($data['leads'])) {
+            $page = $data['leads'] ?? null;
+            if (! is_array($page)) {
                 return true;
             }
-            $wpdb->suppress_errors(true);
-            foreach ($data['leads'] as $l) {
+            $last = (int) ($data['last_id'] ?? $after);
+            if ($page && ($last <= $after || ! self::store_pulled_leads($leads, $map, $page))) {
+                return true;
+            }
+            $supports_source = ($data['supports_source'] ?? false) === true;
+            if ($page) {
+                if (! $supports_source) {
+                    $watermark = $last;
+                    $replay = get_option('es_saas_lead_source_replay');
+                    if (is_array($replay) && isset($replay['through']) && $last > $replay['through']) {
+                        $replay['through'] = $last;
+                        update_option('es_saas_lead_source_replay', $replay, false);
+                    }
+                }
+                $after = $last;
+                update_option('es_saas_pull_leads_after', $after, false);
+            }
+            if (count($page) < 500) {
+                if ($supports_source) {
+                    self::replay_lead_sources($cfg, $leads, $watermark, $deadline);
+                }
+                return true;
+            }
+        } while ($deadline === null || time() < $deadline);
+
+        return false;
+    }
+
+    private static function store_pulled_leads(string $leads, array $map, array $page): bool
+    {
+        global $wpdb;
+        $previous = $wpdb->suppress_errors(true);
+        try {
+            foreach ($page as $l) {
                 $form_id = $map[(int) ($l['saas_form_id'] ?? 0)] ?? 0;
                 if (! $form_id || empty($l['saas_lead_id']) || empty($l['email'])) {
                     continue;
                 }
+                $lead_id = (int) $l['saas_lead_id'];
+                $source = self::lead_source_json($l['source'] ?? null);
                 $extra = $l['extra_fields'] ?? null;
                 if (is_array($extra)) {
                     $extra = wp_json_encode($extra);
@@ -1720,7 +1757,7 @@ final class Emblem_Studio_SaaS_Connector
                 }
 
                 $inserted = $wpdb->insert($leads, [
-                    'saas_lead_id'         => (int) $l['saas_lead_id'],
+                    'saas_lead_id'         => $lead_id,
                     'form_id'              => $form_id,
                     'email'                => (string) $l['email'],
                     'extra_fields'         => $extra,
@@ -1729,30 +1766,110 @@ final class Emblem_Studio_SaaS_Connector
                     'error'                => $l['error'] ?? null,
                     'is_bot'               => ! empty($l['is_bot']) ? 1 : 0,
                     'bot_signals'          => $signals,
+                    'source'               => $source,
                     'ip'                   => $l['ip'] ?? null,
                     'created_at'           => isset($l['created_at'])
                         ? get_date_from_gmt((string) $l['created_at'])
                         : current_time('mysql'),
                 ]);
 
-                if ($inserted === false && $signals !== null) {
-                    $wpdb->query($wpdb->prepare(
-                        'UPDATE %i SET bot_signals = %s WHERE saas_lead_id = %d AND bot_signals IS NULL',
-                        $leads,
-                        $signals,
-                        (int) $l['saas_lead_id']
-                    ));
+                if ($inserted !== false) {
+                    continue;
+                }
+
+                if (! $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE saas_lead_id = %d', $leads, $lead_id))) {
+                    return false;
+                }
+                if ($signals !== null && false === $wpdb->query($wpdb->prepare(
+                    'UPDATE %i SET bot_signals = %s WHERE saas_lead_id = %d AND bot_signals IS NULL',
+                    $leads,
+                    $signals,
+                    $lead_id
+                ))) {
+                    return false;
+                }
+                if (! self::fill_lead_source($leads, $lead_id, $source)) {
+                    return false;
                 }
             }
-            $wpdb->suppress_errors(false);
-            $after = (int) ($data['last_id'] ?? $after);
-            update_option('es_saas_pull_leads_after', $after, false);
-            if (count($data['leads']) < 500) {
-                return true;
-            }
-        } while ($deadline === null || time() < $deadline);
 
-        return false;
+            return true;
+        } finally {
+            $wpdb->suppress_errors($previous);
+        }
+    }
+
+    private static function lead_source_json($source): ?string
+    {
+        if (is_string($source)) {
+            $decoded = json_decode($source, true);
+            return is_array($decoded) && $decoded ? $source : null;
+        }
+
+        return is_array($source) && $source ? (wp_json_encode($source) ?: null) : null;
+    }
+
+    private static function fill_lead_source(string $leads, int $lead_id, ?string $source): bool
+    {
+        global $wpdb;
+        return $source === null || false !== $wpdb->query($wpdb->prepare(
+            "UPDATE %i SET source = %s WHERE saas_lead_id = %d AND (source IS NULL OR source = '')",
+            $leads,
+            $source,
+            $lead_id
+        ));
+    }
+
+    private static function replay_lead_sources(array $cfg, string $leads, int $watermark, ?int $deadline): void
+    {
+        $state = get_option('es_saas_lead_source_replay');
+        if (! is_array($state)) {
+            return;
+        }
+        if (! isset($state['through'])) {
+            $state['through'] = $watermark;
+            update_option('es_saas_lead_source_replay', $state, false);
+        }
+
+        $deadline = min($deadline ?? PHP_INT_MAX, time() + 10);
+        $through = (int) $state['through'];
+        $after = (int) $state['after'];
+        if ($after >= $through) {
+            delete_option('es_saas_lead_source_replay');
+            return;
+        }
+        while (time() < $deadline) {
+            $data = self::pull_post($cfg, '/v1/embed/export/leads', ['after_id' => $after]);
+            $page = $data['leads'] ?? null;
+            if (($data['supports_source'] ?? false) !== true || ! is_array($page)) {
+                return;
+            }
+
+            $last = $after;
+            foreach ($page as $lead) {
+                $id = (int) ($lead['saas_lead_id'] ?? 0);
+                if ($id <= $last || ! is_array($lead) || ! array_key_exists('source', $lead)) {
+                    return;
+                }
+                $last = $id;
+                if ($id <= $through && ! self::fill_lead_source($leads, $id, self::lead_source_json($lead['source']))) {
+                    return;
+                }
+            }
+            if (($data['last_id'] ?? null) !== $last) {
+                return;
+            }
+            if (count($page) < 500 || $last >= $through) {
+                delete_option('es_saas_lead_source_replay');
+                return;
+            }
+
+            $after = $last;
+            $state['after'] = $after;
+            if (! update_option('es_saas_lead_source_replay', $state, false)) {
+                return;
+            }
+        }
     }
 
     private static function pull_lead_deletions(array $cfg): void
