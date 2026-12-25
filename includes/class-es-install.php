@@ -68,6 +68,7 @@ class Emblem_Studio_Install {
 			popup_close_theme VARCHAR(10) NOT NULL DEFAULT 'dark',
 			track_clicks TINYINT(1) NOT NULL DEFAULT 1,
 			track_purchases TINYINT(1) NOT NULL DEFAULT 0,
+			devices VARCHAR(40) NULL,
 			funnelkit_enabled TINYINT(1) NOT NULL DEFAULT 0,
 			funnelkit_contact_status VARCHAR(12) NOT NULL DEFAULT 'subscribed',
 			webhooks LONGTEXT NULL,
@@ -290,6 +291,9 @@ class Emblem_Studio_Install {
 		Emblem_Studio_Stats_Summary::create_tables();
 		self::create_klaviyo_table();
 
+		if ( version_compare( (string) get_option( 'emblem_studio_db_version', '0' ), '56', '<' ) && ! self::prepare_lead_source_replay() ) {
+			return;
+		}
 		update_option( 'emblem_studio_db_version', EMBLEM_STUDIO_DB_VERSION );
 	}
 
@@ -1234,6 +1238,55 @@ class Emblem_Studio_Install {
 				return;
 			}
 		}
+
+		if ( version_compare( $current, '55', '<' ) ) {
+			if ( self::migration_failed_recently( '55' ) ) {
+				return;
+			}
+			global $wpdb;
+			$forms     = self::table( 'forms' );
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $forms ) );
+			if ( ! in_array( 'devices', $form_cols, true ) ) {
+				$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN devices VARCHAR(40) NULL AFTER track_purchases', $forms ) );
+			}
+			$form_cols = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $forms ) );
+			if ( in_array( 'devices', $form_cols, true ) ) {
+				update_option( 'emblem_studio_db_version', '55' );
+				delete_option( self::MIGRATION_ERROR_OPTION );
+			} else {
+				self::record_migration_failure( '55', (string) $wpdb->last_error );
+				return;
+			}
+		}
+
+		if ( version_compare( $current, '56', '<' ) ) {
+			if ( self::migration_failed_recently( '56' ) || ! self::prepare_lead_source_replay() ) {
+				return;
+			}
+			update_option( 'emblem_studio_db_version', '56' );
+			delete_option( self::MIGRATION_ERROR_OPTION );
+		}
+	}
+
+	private static function prepare_lead_source_replay(): bool {
+		global $wpdb;
+		$leads = self::table( 'leads' );
+		$show_source = $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE 'source'", $leads );
+		if ( ! $wpdb->get_var( $show_source ) ) {
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN source TEXT NULL AFTER ip', $leads ) );
+			$error = (string) $wpdb->last_error;
+			if ( ! in_array( 'source', $wpdb->get_col( $show_source ), true ) ) {
+				self::record_migration_failure( '56', $error ?: (string) $wpdb->last_error );
+				return false;
+			}
+		}
+
+		if ( add_option( 'es_saas_lead_source_replay', [ 'after' => 0 ], '', false ) || is_array( get_option( 'es_saas_lead_source_replay' ) ) ) {
+			return true;
+		}
+
+		self::record_migration_failure( '56', (string) $wpdb->last_error );
+		return false;
 	}
 
 	private static function create_klaviyo_table(): void {
