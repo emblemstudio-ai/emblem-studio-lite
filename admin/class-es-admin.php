@@ -1656,6 +1656,12 @@ class Emblem_Studio_Admin {
 			'active_until'         => isset( $_POST['active_until'] ) ? sanitize_text_field( wp_unslash( $_POST['active_until'] ) ) : '',
 		];
 
+		if ( isset( $_POST['devices_present'] ) ) {
+			$data['devices'] = isset( $_POST['devices'] ) && is_array( $_POST['devices'] )
+				? array_map( 'sanitize_key', wp_unslash( $_POST['devices'] ) )
+				: [];
+		}
+
 		if ( $id ) {
 			if ( ! Emblem_Studio_Caps::has( 'auto_shells' ) ) {
 				unset( $data['auto_trigger_config'] );
