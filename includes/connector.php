@@ -1483,6 +1483,9 @@ final class Emblem_Studio_SaaS_Connector
                 'active_from'          => $a['active_from'] ?? null,
                 'active_until'         => $a['active_until'] ?? null,
             ];
+            if (array_key_exists('devices', $a)) {
+                $fields['devices'] = $a['devices'];
+            }
             if (is_array($a['klaviyo'] ?? null)) {
                 $fields['klaviyo'] = $a['klaviyo'];
             }

@@ -30,6 +30,7 @@ $f = (object) [
 	'popup_close_theme'    => isset( $form ) ? Emblem_Studio_Form_Repo::close_theme( $form->popup_close_theme ?? 'light' ) : 'auto',
 	'track_clicks'         => isset( $form ) ? ! empty( $form->track_clicks ) : true,
 	'track_purchases'      => isset( $form ) ? ! empty( $form->track_purchases ) : false,
+	'devices'              => Emblem_Studio_Form_Repo::devices_of( isset( $form ) ? ( $form->devices ?? null ) : null ),
 	'funnelkit_enabled'    => isset( $form ) ? ! empty( $form->funnelkit_enabled ) : false,
 	'funnelkit_contact_status' => Emblem_Studio_FunnelKit_Upsert::contact_status( $form->funnelkit_contact_status ?? null ),
 	'active_from'          => isset( $form ) ? (string) ( $form->active_from  ?? '' ) : '',
@@ -1941,6 +1942,31 @@ $check_groups = [
 					</td>
 				</tr>
 				<?php endif; ?>
+				<tr>
+					<th>
+						<?php esc_html_e( 'Devices', 'emblem-studio-lite' ); ?>
+						<button type="button" class="es-help" data-tip="<?php esc_attr_e( 'Which devices this asset shows on. All three by default. The device is read from the visitor\'s browser, the same way the stats sort views by device. The preview always shows the asset.', 'emblem-studio-lite' ); ?>" aria-label="<?php esc_attr_e( 'What\'s this?', 'emblem-studio-lite' ); ?>">?</button>
+					</th>
+					<td>
+						<input type="hidden" name="devices_present" value="1">
+						<?php
+						$es_device_labels = [
+							'desktop' => __( 'Desktop', 'emblem-studio-lite' ),
+							'tablet'  => __( 'Tablet', 'emblem-studio-lite' ),
+							'mobile'  => __( 'Mobile', 'emblem-studio-lite' ),
+						];
+						foreach ( $es_device_labels as $es_device => $es_device_label ) :
+							?>
+							<label style="display:inline-flex; align-items:center; gap:0.5rem; margin-right:1.25rem;">
+								<input type="checkbox" class="es-toggle-input" name="devices[]" value="<?php echo esc_attr( $es_device ); ?>" <?php checked( in_array( $es_device, $f->devices, true ) ); ?>>
+								<?php echo esc_html( $es_device_label ); ?>
+							</label>
+						<?php endforeach; ?>
+						<?php if ( empty( $f->devices ) ) : ?>
+							<p class="description"><?php esc_html_e( 'Switched off on every device, so no visitor sees this asset.', 'emblem-studio-lite' ); ?></p>
+						<?php endif; ?>
+					</td>
+				</tr>
 			</table>
 
 			<?php if ( Emblem_Studio_Caps::has( 'schedule_window' ) ) : ?>

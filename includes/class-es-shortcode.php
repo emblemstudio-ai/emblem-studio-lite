@@ -166,7 +166,7 @@ class Emblem_Studio_Shortcode {
 
 		$variant = $this->variant_attr( $id );
 
-		return '<div class="esf-host" data-esf-id="' . $id . '" data-esf-type="inline" data-esf-success-mode="' . esc_attr( $form->success_mode ) . '" data-esf-shadow="' . $shadow . '" data-esf-track-clicks="' . $track . '"' . $buy . $variant . $conn['attrs'] . '>'
+		return '<div class="esf-host" data-esf-id="' . $id . '" data-esf-type="inline" data-esf-success-mode="' . esc_attr( $form->success_mode ) . '" data-esf-shadow="' . $shadow . '" data-esf-track-clicks="' . $track . '"' . $buy . $variant . $this->devices_attr( $form ) . $conn['attrs'] . '>'
 			. '<script type="application/json" class="esf-data">' . $payload . '</script>'
 			. '</div>';
 	}
@@ -190,7 +190,7 @@ class Emblem_Studio_Shortcode {
 
 		$variant = $this->variant_attr( $id );
 
-		$out  = '<a href="#" class="esf-popup-trigger" data-esf-popup-id="' . $id . '" data-esf-id="' . $id . '" data-esf-type="popup-click" role="button"' . $variant . '>';
+		$out  = '<a href="#" class="esf-popup-trigger" data-esf-popup-id="' . $id . '" data-esf-id="' . $id . '" data-esf-type="popup-click" role="button"' . $variant . $this->devices_attr( $form ) . '>';
 		$out .= $trigger_inner;
 		$out .= '</a>';
 
@@ -235,6 +235,14 @@ class Emblem_Studio_Shortcode {
 	public function variant_attr( int $form_id ): string {
 		$slot = class_exists( 'Emblem_Studio_AB' ) ? Emblem_Studio_AB::assigned_slot_for_form( $form_id ) : '';
 		return $slot === '' ? '' : ' data-esf-variant="' . esc_attr( $slot ) . '"';
+	}
+
+	public function devices_attr( object $form ): string {
+		$stored = $form->devices ?? null;
+		if ( null === $stored ) {
+			return '';
+		}
+		return ' data-esf-devices="' . esc_attr( implode( ',', Emblem_Studio_Form_Repo::devices_of( $stored ) ) ) . '"';
 	}
 
 	public function buy_attr( object $form ): string {
