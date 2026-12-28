@@ -207,8 +207,8 @@ class Emblem_Studio_Asset_Checks {
 				__( 'The CSS contains a {{placeholder}}. Placeholders only work in the HTML, and the browser drops the rule.', 'emblem-studio-lite' ),
 				__( 'In CSS, use var(--es-data-name, fallback) instead.', 'emblem-studio-lite' ),
 			],
-			/* translators: %s: the unreadable placeholder as written in the HTML */
 			'placeholder_bad' => [
+				/* translators: %s: the unreadable placeholder as written in the HTML */
 				__( 'A placeholder cannot be read (%s), so visitors see the curly brackets.', 'emblem-studio-lite' ),
 				__( 'Write it like {{firstname|there}}: a name with no spaces, then the words to show when there is no value.', 'emblem-studio-lite' ),
 			],

@@ -14,11 +14,10 @@ class Emblem_Studio_Klaviyo_Admin {
 		add_action( 'admin_post_es_klaviyo_retry_all', [ self::class, 'handle_retry_all' ] );
 	}
 
-	private static function guard( string $nonce ): void {
+	private static function require_manage_options(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have permission to perform this action.', 'emblem-studio-lite' ), '', [ 'response' => 403 ] );
 		}
-		check_admin_referer( $nonce );
 	}
 
 	private static function notice( string $type, string $message ): void {
@@ -38,7 +37,8 @@ class Emblem_Studio_Klaviyo_Admin {
 	}
 
 	public static function handle_connect(): void {
-		self::guard( 'es_klaviyo_connect' );
+		self::require_manage_options();
+		check_admin_referer( 'es_klaviyo_connect' );
 		$key = trim( sanitize_text_field( wp_unslash( (string) ( $_POST['klaviyo_key'] ?? '' ) ) ) );
 		if ( ! Emblem_Studio_Klaviyo::looks_like_private_key( $key ) ) {
 			self::notice( 'error', __( 'That is not a Klaviyo private API key. It starts with pk_. Copy it from Klaviyo: Settings, API keys.', 'emblem-studio-lite' ) );
@@ -80,7 +80,8 @@ class Emblem_Studio_Klaviyo_Admin {
 	}
 
 	public static function handle_check(): void {
-		self::guard( 'es_klaviyo_check' );
+		self::require_manage_options();
+		check_admin_referer( 'es_klaviyo_check' );
 		$key = Emblem_Studio_Klaviyo::key();
 		if ( $key === null ) {
 			self::notice( 'error', __( 'Klaviyo is not connected.', 'emblem-studio-lite' ) );
@@ -98,7 +99,8 @@ class Emblem_Studio_Klaviyo_Admin {
 	}
 
 	public static function handle_keep_key(): void {
-		self::guard( 'es_klaviyo_keep_key' );
+		self::require_manage_options();
+		check_admin_referer( 'es_klaviyo_keep_key' );
 		$c = Emblem_Studio_Klaviyo::connection();
 		if ( $c && Emblem_Studio_Klaviyo::waiting_for() ) {
 			Emblem_Studio_Klaviyo::clear_asset_settings();
@@ -110,15 +112,17 @@ class Emblem_Studio_Klaviyo_Admin {
 	}
 
 	public static function handle_disconnect(): void {
-		self::guard( 'es_klaviyo_disconnect' );
+		self::require_manage_options();
+		check_admin_referer( 'es_klaviyo_disconnect' );
 		Emblem_Studio_Klaviyo::forget();
 		self::notice( 'success', __( 'Klaviyo is disconnected. Assets stop sending to it. Their Klaviyo settings are kept.', 'emblem-studio-lite' ) );
 		self::back();
 	}
 
 	public static function handle_retry(): void {
-		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
-		self::guard( 'es_klaviyo_retry_' . $id );
+		self::require_manage_options();
+		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read the lead ID only to construct the nonce action, checked before retrying.
+		check_admin_referer( 'es_klaviyo_retry_' . $id );
 		$outcome = $id ? Emblem_Studio_Klaviyo_Delivery::retry( $id ) : Emblem_Studio_Klaviyo_Delivery::SKIPPED;
 		$back    = wp_get_referer() ?: admin_url( 'admin.php?page=emblem-studio-leads' );
 		wp_safe_redirect( add_query_arg( 'klaviyo_retried', rawurlencode( $outcome ), remove_query_arg( [ 'klaviyo_retried' ], $back ) ) );
@@ -126,7 +130,8 @@ class Emblem_Studio_Klaviyo_Admin {
 	}
 
 	public static function handle_retry_all(): void {
-		self::guard( 'es_klaviyo_retry_all' );
+		self::require_manage_options();
+		check_admin_referer( 'es_klaviyo_retry_all' );
 		$back = remove_query_arg( [ 'klaviyo_retried', 'klaviyo_all', 'klaviyo_left', 'klaviyo_off' ], wp_get_referer() ?: admin_url( 'admin.php?page=emblem-studio-leads' ) );
 		if ( ! Emblem_Studio_Klaviyo::configured() ) {
 			wp_safe_redirect( add_query_arg( 'klaviyo_off', '1', $back ) );

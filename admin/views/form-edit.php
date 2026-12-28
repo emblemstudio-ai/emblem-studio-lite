@@ -30,6 +30,7 @@ $f = (object) [
 	'popup_close_theme'    => isset( $form ) ? Emblem_Studio_Form_Repo::close_theme( $form->popup_close_theme ?? 'light' ) : 'auto',
 	'track_clicks'         => isset( $form ) ? ! empty( $form->track_clicks ) : true,
 	'track_purchases'      => isset( $form ) ? ! empty( $form->track_purchases ) : false,
+	'devices'              => Emblem_Studio_Form_Repo::devices_of( isset( $form ) ? ( $form->devices ?? null ) : null ),
 	'funnelkit_enabled'    => isset( $form ) ? ! empty( $form->funnelkit_enabled ) : false,
 	'funnelkit_contact_status' => Emblem_Studio_FunnelKit_Upsert::contact_status( $form->funnelkit_contact_status ?? null ),
 	'active_from'          => isset( $form ) ? (string) ( $form->active_from  ?? '' ) : '',
@@ -416,8 +417,6 @@ $check_groups = [
 				   (admin.js) — no extra CSS bubble here. */
 				.es-tab-locked { opacity: .6; }
 				.es-tab-locked .es-tab-lock { font-size: 11px; }
-				.es-revisions-upsell { text-align: center; padding: 2.5em 1em; }
-				.es-revisions-upsell .button-primary { margin-top: .4em; }
 			</style>
 			<nav class="es-tabs" role="tablist">
 				<a href="#design"   class="es-tab is-active" data-tab="design"   role="tab"><?php esc_html_e( 'Design',   'emblem-studio-lite' ); ?></a>
@@ -427,11 +426,6 @@ $check_groups = [
 				<a href="#linked"   class="es-tab"           data-tab="linked"   role="tab"><?php esc_html_e( 'Linked forms', 'emblem-studio-lite' ); ?></a>
 				<?php endif; ?>
 				<a href="#stats"     class="es-tab"           data-tab="stats"     role="tab"><?php esc_html_e( 'Stats',     'emblem-studio-lite' ); ?></a>
-				<?php if ( Emblem_Studio_Caps::has( 'revisions' ) ) : ?>
-				<a href="#revisions" class="es-tab"           data-tab="revisions" role="tab"><?php esc_html_e( 'Revisions', 'emblem-studio-lite' ); ?></a>
-				<?php else : ?>
-				<a href="#revisions" class="es-tab es-tab-locked" data-tab="revisions" role="tab" data-es-tip="<?php esc_attr_e( 'Connect a free account to unlock revision history.', 'emblem-studio-lite' ); ?>"><?php esc_html_e( 'Revisions', 'emblem-studio-lite' ); ?> <span class="es-tab-lock" aria-hidden="true">🔒</span></a>
-				<?php endif; ?>
 				<a href="#settings"  class="es-tab"           data-tab="settings"  role="tab"><?php esc_html_e( 'Settings',  'emblem-studio-lite' ); ?></a>
 			</nav>
 		</div>
@@ -1605,313 +1599,6 @@ $check_groups = [
 			<?php endif; ?>
 		</section>
 
-		<section id="es-tab-revisions" class="es-tab-panel" data-panel="revisions">
-			<?php if ( ! Emblem_Studio_Caps::has( 'revisions' ) ) : ?>
-				<div class="es-tab-empty es-revisions-upsell">
-					<p><strong><?php esc_html_e( 'Revision history is a free-account feature', 'emblem-studio-lite' ); ?></strong></p>
-					<p><?php esc_html_e( 'Every save that changes your design can keep a snapshot you can compare against the current version and restore with one click.', 'emblem-studio-lite' ); ?></p>
-					<p><a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=emblem-studio-account' ) ); ?>"><?php esc_html_e( 'Connect a free account', 'emblem-studio-lite' ); ?></a></p>
-					<p class="description"><?php esc_html_e( 'Good news: your revisions are already being saved quietly in the background — they’ll be waiting here the moment you connect.', 'emblem-studio-lite' ); ?></p>
-				</div>
-			<?php elseif ( $is_new ) : ?>
-				<div class="es-tab-empty">
-					<p><em><?php esc_html_e( 'Save the form once and your revision history starts here.', 'emblem-studio-lite' ); ?></em></p>
-				</div>
-			<?php else :
-				$revisions = Emblem_Studio_Form_Revisions::list_for_form( (int) $f->id );
-
-				$scheduled     = class_exists( 'Emblem_Studio_Form_Scheduled_Revisions' ) ? Emblem_Studio_Form_Scheduled_Revisions::list_for_form( (int) $f->id ) : [];
-				$sched_queued  = array_values( array_filter( $scheduled, static fn( $s ) => Emblem_Studio_Form_Scheduled_Revisions::QUEUED === $s->status ) );
-				$sched_history = array_values( array_filter( $scheduled, static fn( $s ) => Emblem_Studio_Form_Scheduled_Revisions::QUEUED !== $s->status ) );
-				$sched_half    = ( ! empty( $sched_queued ) || isset( $_GET['es_sched'] ) ) ? 'scheduled' : 'past';
-				$sched_result  = isset( $_GET['es_sched'] ) ? sanitize_text_field( wp_unslash( $_GET['es_sched'] ) ) : '';
-				$sched_ab      = class_exists( 'Emblem_Studio_AB' ) && Emblem_Studio_AB::running_test_for_form( (int) $f->id );
-				$date_fmt      = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
-				if ( isset( $_GET['restored'] ) ) :
-			?>
-				<div class="notice notice-success inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'Revision restored. The previous current version is preserved at the top of the list.', 'emblem-studio-lite' ); ?></p></div>
-			<?php endif; ?>
-
-			<div class="es-sched-tabs" style="margin:0 0 1.2em;">
-				<button type="button" class="button es-sched-tab<?php echo 'past' === $sched_half ? ' button-primary' : ''; ?>" data-half="past"><?php esc_html_e( 'Past revisions', 'emblem-studio-lite' ); ?></button>
-				<button type="button" class="button es-sched-tab<?php echo 'scheduled' === $sched_half ? ' button-primary' : ''; ?>" data-half="scheduled">
-					<?php esc_html_e( 'Scheduled revisions', 'emblem-studio-lite' ); ?><?php echo ! empty( $sched_queued ) ? ' (' . count( $sched_queued ) . ')' : ''; ?>
-				</button>
-			</div>
-
-			<div class="es-sched-half" data-half="scheduled"<?php echo 'scheduled' === $sched_half ? '' : ' hidden'; ?>>
-				<?php if ( 'queued' === $sched_result ) : ?>
-					<div class="notice notice-success inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'Queued. Nothing on the live form has changed yet.', 'emblem-studio-lite' ); ?></p></div>
-				<?php elseif ( 'applied' === $sched_result ) : ?>
-					<div class="notice notice-success inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'Applied. The version it replaced is in Past revisions, so you can undo it.', 'emblem-studio-lite' ); ?></p></div>
-				<?php elseif ( 'cancelled' === $sched_result ) : ?>
-					<div class="notice notice-info inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'Cancelled. That change will not run.', 'emblem-studio-lite' ); ?></p></div>
-				<?php elseif ( 'badtime' === $sched_result ) : ?>
-					<div class="notice notice-error inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'That time has already passed, or was not a date and time. Pick a moment in the future.', 'emblem-studio-lite' ); ?></p></div>
-				<?php elseif ( 'ab' === $sched_result || 'skipped' === $sched_result ) : ?>
-					<div class="notice notice-error inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'An A/B test is running on this form. While it runs, visitors are shown variants rather than the form’s own content, so a change to it would be applied to something nobody sees.', 'emblem-studio-lite' ); ?></p></div>
-				<?php endif; ?>
-
-				<?php if ( $sched_ab ) : ?>
-					<div class="notice notice-warning inline" style="margin:0 0 1em;"><p><?php esc_html_e( 'An A/B test is running. New changes cannot be scheduled, and anything already queued will be skipped rather than applied when its time comes.', 'emblem-studio-lite' ); ?></p></div>
-				<?php endif; ?>
-
-				<p class="description">
-					<?php esc_html_e( 'Times are on this site’s clock. A change runs on the first page load after its time, so on a quiet site it may run a few minutes late. It runs late rather than not at all.', 'emblem-studio-lite' ); ?>
-				</p>
-
-				<?php
-				$es_subforms = $es_subforms ?? [];
-				?>
-				<?php if ( ! $sched_ab ) :
-					$es_sf         = 'es-sched-new-form';
-					$es_subforms[] = $es_sf;
-				?>
-				<div class="es-sched-new" style="margin:1em 0; padding:1em; border:1px solid #dcdcde; background:#fff;">
-					<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="action" value="es_schedule_change">
-					<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="form_id" value="<?php echo (int) $f->id; ?>">
-					<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'es_schedule_change_' . (int) $f->id ) ); ?>">
-					<p style="margin:0 0 .6em;"><strong><?php esc_html_e( 'Schedule the form’s current content for a date', 'emblem-studio-lite' ); ?></strong></p>
-					<p class="description" style="margin:0 0 .8em;"><?php esc_html_e( 'Save your edits first, then queue them here. The live form keeps what it has until the date you pick.', 'emblem-studio-lite' ); ?></p>
-					<label style="margin-right:1em;">
-						<?php esc_html_e( 'When', 'emblem-studio-lite' ); ?>
-						<input type="datetime-local" form="<?php echo esc_attr( $es_sf ); ?>" name="apply_at" required>
-					</label>
-					<label style="margin-right:1em;">
-						<?php esc_html_e( 'Name', 'emblem-studio-lite' ); ?>
-						<input type="text" form="<?php echo esc_attr( $es_sf ); ?>" name="change_name" maxlength="191" placeholder="<?php esc_attr_e( 'Plain thank-you, no sale', 'emblem-studio-lite' ); ?>">
-					</label>
-					<button type="submit" form="<?php echo esc_attr( $es_sf ); ?>" class="button button-primary"><?php esc_html_e( 'Schedule revision', 'emblem-studio-lite' ); ?></button>
-				</div>
-				<?php endif; ?>
-
-				<?php if ( empty( $scheduled ) ) : ?>
-					<div class="es-tab-empty"><p><?php esc_html_e( 'Nothing scheduled yet.', 'emblem-studio-lite' ); ?></p></div>
-				<?php else : ?>
-					<?php foreach ( $sched_queued as $s ) :
-						$moved  = Emblem_Studio_Form_Scheduled_Revisions::has_moved_on( $s );
-						$cancel = wp_nonce_url(
-							admin_url( 'admin-post.php?action=es_cancel_scheduled_change&form_id=' . (int) $f->id . '&change_id=' . (int) $s->id ),
-							'es_cancel_scheduled_change_' . (int) $f->id . '_' . (int) $s->id
-						);
-						$apply = wp_nonce_url(
-							admin_url( 'admin-post.php?action=es_apply_scheduled_change&form_id=' . (int) $f->id . '&change_id=' . (int) $s->id ),
-							'es_apply_scheduled_change_' . (int) $f->id . '_' . (int) $s->id
-						);
-					?>
-						<div style="margin:0 0 .8em; padding:.9em 1em; border:1px solid #dcdcde; background:#fff;">
-							<p style="margin:0 0 .4em;">
-								<strong><?php echo esc_html( mysql2date( $date_fmt, $s->apply_at ) ); ?></strong>
-								&mdash; <?php echo esc_html( $s->name ? $s->name : __( 'Untitled change', 'emblem-studio-lite' ) ); ?>
-							</p>
-							<?php if ( true === $moved ) : ?>
-								<p class="description" style="color:#8a6100;">
-									<?php esc_html_e( 'Built before your latest save. Applying it will undo whatever you changed since. Cancel it and schedule a fresh one if that is not what you want.', 'emblem-studio-lite' ); ?>
-								</p>
-							<?php elseif ( null === $moved ) : ?>
-								<p class="description">
-									<?php esc_html_e( 'Cannot tell whether the form has changed since this was built.', 'emblem-studio-lite' ); ?>
-								</p>
-							<?php endif; ?>
-							<div class="es-revision-previews es-sched-previews" data-preview-url="<?php echo esc_attr( Emblem_Studio_Preview::url_for( (int) $f->id ) ); ?>" data-change-id="<?php echo (int) $s->id; ?>" style="margin-top:.8em;">
-								<div class="es-revision-preview-col">
-									<div class="es-revision-pane-label">
-										<strong><?php esc_html_e( 'How it looks now', 'emblem-studio-lite' ); ?></strong>
-									</div>
-									<iframe name="es-sched-now-<?php echo (int) $s->id; ?>" class="es-revision-preview-current" title="<?php esc_attr_e( 'How the form looks now', 'emblem-studio-lite' ); ?>" loading="lazy"></iframe>
-								</div>
-								<div class="es-revision-preview-col">
-									<div class="es-revision-pane-label es-revision-pane-label-new">
-										<strong><?php esc_html_e( 'After this change', 'emblem-studio-lite' ); ?></strong>
-									</div>
-									<iframe name="es-sched-after-<?php echo (int) $s->id; ?>" class="es-revision-preview-old" title="<?php esc_attr_e( 'How the form looks after this change', 'emblem-studio-lite' ); ?>" loading="lazy"></iframe>
-								</div>
-								<textarea class="es-sched-data-html" hidden aria-hidden="true"><?php echo esc_textarea( (string) $s->html ); ?></textarea>
-								<textarea class="es-sched-data-css" hidden aria-hidden="true"><?php echo esc_textarea( (string) $s->css ); ?></textarea>
-							</div>
-							<p class="description" style="margin:0;"><?php esc_html_e( 'Press the button in either preview to see its thank-you state. Nothing is sent.', 'emblem-studio-lite' ); ?></p>
-							<p style="margin:.5em 0 0;">
-								<a href="<?php echo esc_url( $apply ); ?>" class="button" onclick="return confirm('<?php esc_attr_e( 'Apply this change to the live form now, instead of waiting for its date?', 'emblem-studio-lite' ); ?>');"><?php esc_html_e( 'Apply now', 'emblem-studio-lite' ); ?></a>
-								<a href="<?php echo esc_url( $cancel ); ?>" class="button" onclick="return confirm('<?php esc_attr_e( 'Call this change off? It will not be applied.', 'emblem-studio-lite' ); ?>');"><?php esc_html_e( 'Cancel this change', 'emblem-studio-lite' ); ?></a>
-							</p>
-						</div>
-					<?php endforeach; ?>
-
-					<?php if ( ! empty( $sched_history ) ) : ?>
-						<p class="description" style="margin-top:1.4em;"><strong><?php esc_html_e( 'Already run', 'emblem-studio-lite' ); ?></strong></p>
-						<?php foreach ( $sched_history as $s ) : ?>
-							<div style="margin:0 0 .5em; padding:.7em 1em; border:1px solid #f0f0f1; background:#fafafa;">
-								<p style="margin:0;">
-									<strong><?php echo esc_html( ucfirst( (string) $s->status ) ); ?></strong>
-									&mdash; <?php echo esc_html( $s->name ? $s->name : __( 'Untitled change', 'emblem-studio-lite' ) ); ?>
-									<span class="description"><?php /* translators: %s: date and time the change is due */ echo esc_html( sprintf( __( 'due %s', 'emblem-studio-lite' ), mysql2date( $date_fmt, $s->apply_at ) ) ); ?></span>
-								</p>
-								<?php if ( ! empty( $s->reason ) ) : ?>
-									<p class="description" style="margin:.3em 0 0;"><?php echo esc_html( (string) $s->reason ); ?></p>
-								<?php endif; ?>
-							</div>
-						<?php endforeach; ?>
-					<?php endif; ?>
-				<?php endif; ?>
-			</div>
-
-			<div class="es-sched-half" data-half="past"<?php echo 'past' === $sched_half ? '' : ' hidden'; ?>>
-				<?php if ( empty( $revisions ) ) : ?>
-					<div class="es-tab-empty">
-						<p><?php esc_html_e( 'No revisions yet. The first one will appear here after your next save that changes HTML or CSS.', 'emblem-studio-lite' ); ?></p>
-					</div>
-				<?php else :
-					$preview_url = Emblem_Studio_Preview::url_for( (int) $f->id );
-				?>
-					<p class="description es-revisions-intro">
-						<?php
-						printf(
-							/* translators: %d = number of past revisions */
-							esc_html( _n( '%d past version. Click to compare it against the current saved version.', '%d past versions. Click any to compare it against the current saved version.', count( $revisions ), 'emblem-studio-lite' ) ),
-							count( $revisions )
-						);
-						?>
-					</p>
-					<textarea class="es-revisions-current-html" hidden aria-hidden="true"><?php echo esc_textarea( (string) $f->html ); ?></textarea>
-					<textarea class="es-revisions-current-css" hidden aria-hidden="true"><?php echo esc_textarea( (string) $f->css ); ?></textarea>
-					<ul class="es-revisions-list" data-preview-url="<?php echo esc_attr( $preview_url ); ?>" data-form-id="<?php echo (int) $f->id; ?>">
-						<?php
-						foreach ( $revisions as $rev ) :
-							$author = $rev->created_by ? get_userdata( (int) $rev->created_by ) : null;
-							$author_name = $author && $author->display_name ? $author->display_name : __( 'system', 'emblem-studio-lite' );
-							$when = mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $rev->created_at );
-							$restore_url = wp_nonce_url(
-								admin_url( 'admin-post.php?action=es_restore_revision&form_id=' . (int) $f->id . '&revision_id=' . (int) $rev->id ),
-								'es_restore_revision_' . (int) $f->id . '_' . (int) $rev->id
-							);
-							$restore_as_new_url = wp_nonce_url(
-								admin_url( 'admin-post.php?action=es_restore_revision_as_new&form_id=' . (int) $f->id . '&revision_id=' . (int) $rev->id ),
-								'es_restore_revision_as_new_' . (int) $f->id . '_' . (int) $rev->id
-							);
-							$export_revision_url = wp_nonce_url(
-								admin_url( 'admin-post.php?action=es_export_revision&form_id=' . (int) $f->id . '&revision_id=' . (int) $rev->id ),
-								'es_export_revision_' . (int) $f->id . '_' . (int) $rev->id
-							);
-							$restore_as_variant_url = wp_nonce_url(
-								admin_url( 'admin-post.php?action=es_restore_revision_as_variant&form_id=' . (int) $f->id . '&revision_id=' . (int) $rev->id ),
-								'es_restore_revision_as_variant_' . (int) $f->id . '_' . (int) $rev->id
-							);
-							$note_nonce = wp_create_nonce( 'es_revision_note_' . (int) $rev->id );
-						?>
-							<li class="es-revision" data-revision-id="<?php echo (int) $rev->id; ?>">
-								<button type="button" class="es-revision-summary">
-									<span class="es-revision-when"><?php echo esc_html( $when ); ?></span>
-									<span class="es-revision-by"><?php
-										/* translators: %s = author display name */
-										printf( esc_html__( 'by %s', 'emblem-studio-lite' ), esc_html( $author_name ) );
-									?></span>
-									<?php if ( $rev->note ) : ?>
-										<span class="es-revision-note-display">&ldquo;<?php echo esc_html( $rev->note ); ?>&rdquo;</span>
-									<?php endif; ?>
-									<span class="es-revision-chevron" aria-hidden="true">▾</span>
-								</button>
-								<div class="es-revision-body" hidden>
-									<div class="es-revision-diff-block">
-										<div class="es-revision-diff-section-label"><?php esc_html_e( 'HTML', 'emblem-studio-lite' ); ?></div>
-										<div class="es-revision-pane-labels">
-											<div class="es-revision-pane-label es-revision-pane-label-old">
-												<strong><?php esc_html_e( 'Previous version', 'emblem-studio-lite' ); ?></strong>
-												<span class="es-revision-pane-sub"><?php echo esc_html( $when ); ?></span>
-											</div>
-											<div class="es-revision-pane-label es-revision-pane-label-new">
-												<strong><?php esc_html_e( 'Current version', 'emblem-studio-lite' ); ?></strong>
-											</div>
-										</div>
-										<div class="es-revision-diff-scroll">
-											<div class="es-revision-diff-grid" data-which="html"></div>
-										</div>
-									</div>
-									<div class="es-revision-diff-block">
-										<div class="es-revision-diff-section-label"><?php esc_html_e( 'CSS', 'emblem-studio-lite' ); ?></div>
-										<div class="es-revision-pane-labels">
-											<div class="es-revision-pane-label es-revision-pane-label-old">
-												<strong><?php esc_html_e( 'Previous version', 'emblem-studio-lite' ); ?></strong>
-												<span class="es-revision-pane-sub"><?php echo esc_html( $when ); ?></span>
-											</div>
-											<div class="es-revision-pane-label es-revision-pane-label-new">
-												<strong><?php esc_html_e( 'Current version', 'emblem-studio-lite' ); ?></strong>
-											</div>
-										</div>
-										<div class="es-revision-diff-scroll">
-											<div class="es-revision-diff-grid" data-which="css"></div>
-										</div>
-									</div>
-									<div class="es-revision-previews">
-										<div class="es-revision-preview-col">
-											<div class="es-revision-pane-label es-revision-pane-label-old">
-												<strong><?php esc_html_e( 'Previous version', 'emblem-studio-lite' ); ?></strong>
-												<span class="es-revision-pane-sub"><?php echo esc_html( $when ); ?></span>
-											</div>
-											<iframe name="es-rev-old-<?php echo (int) $rev->id; ?>" class="es-revision-preview-old" data-revision-id="<?php echo (int) $rev->id; ?>" title="<?php esc_attr_e( 'Previous version preview', 'emblem-studio-lite' ); ?>" loading="lazy"></iframe>
-										</div>
-										<div class="es-revision-preview-col">
-											<div class="es-revision-pane-label es-revision-pane-label-new">
-												<strong><?php esc_html_e( 'Current version', 'emblem-studio-lite' ); ?></strong>
-												<span class="es-revision-pane-sub"><?php esc_html_e( 'what your form looks like right now', 'emblem-studio-lite' ); ?></span>
-											</div>
-											<iframe name="es-rev-cur-<?php echo (int) $rev->id; ?>" class="es-revision-preview-current" data-revision-id="<?php echo (int) $rev->id; ?>" title="<?php esc_attr_e( 'Current version preview', 'emblem-studio-lite' ); ?>" loading="lazy"></iframe>
-										</div>
-									</div>
-									<p class="description" style="margin:.4em 0 0;">
-										<?php esc_html_e( 'Press the button in either preview to see its thank-you state. Nothing is sent.', 'emblem-studio-lite' ); ?>
-									</p>
-									<div class="es-revision-actions">
-										<a href="<?php echo esc_url( $restore_url ); ?>" class="button button-primary" onclick="return confirm('<?php esc_attr_e( 'Replace the current HTML/CSS with this revision? The version you have now will be saved as a new revision at the top of the list, so you can undo this.', 'emblem-studio-lite' ); ?>');"><?php esc_html_e( 'Replace current with this', 'emblem-studio-lite' ); ?></a>
-										<a href="<?php echo esc_url( $restore_as_new_url ); ?>" class="button" title="<?php esc_attr_e( 'Create a new form using this revision\'s HTML/CSS combined with the source form\'s current settings. The original form is untouched.', 'emblem-studio-lite' ); ?>"><?php esc_html_e( 'Restore as new form', 'emblem-studio-lite' ); ?></a>
-										<?php if ( ! $ab_running ) : ?>
-											<a href="<?php echo esc_url( $restore_as_variant_url ); ?>" class="button es-revision-restore-as-variant" title="<?php esc_attr_e( 'Start a new A/B test using this revision as variant B; the current design becomes variant A.', 'emblem-studio-lite' ); ?>"><?php esc_html_e( 'Restore as variant', 'emblem-studio-lite' ); ?></a>
-										<?php endif; ?>
-										<?php if ( ! $sched_ab ) :
-											$es_sf         = 'es-sched-rev-' . (int) $rev->id;
-											$es_subforms[] = $es_sf;
-										?>
-											<span class="es-revision-schedule" style="display:inline-flex; align-items:center; gap:.3em;">
-												<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="action" value="es_schedule_change">
-												<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="form_id" value="<?php echo (int) $f->id; ?>">
-												<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="revision_id" value="<?php echo (int) $rev->id; ?>">
-												<input type="hidden" form="<?php echo esc_attr( $es_sf ); ?>" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'es_schedule_change_' . (int) $f->id ) ); ?>">
-												<input type="datetime-local" form="<?php echo esc_attr( $es_sf ); ?>" name="apply_at" required aria-label="<?php esc_attr_e( 'Put this version back at', 'emblem-studio-lite' ); ?>">
-												<button type="submit" form="<?php echo esc_attr( $es_sf ); ?>" class="button" title="<?php esc_attr_e( 'Put this version back on a date you choose, instead of now.', 'emblem-studio-lite' ); ?>"><?php esc_html_e( 'Schedule this version', 'emblem-studio-lite' ); ?></button>
-											</span>
-										<?php endif; ?>
-										<a href="<?php echo esc_url( $export_revision_url ); ?>" class="button" title="<?php esc_attr_e( 'Download this revision as a JSON file. Uses the revision\'s HTML/CSS plus the form\'s current settings.', 'emblem-studio-lite' ); ?>"><?php esc_html_e( 'Export', 'emblem-studio-lite' ); ?></a>
-										<button type="button" class="button es-revision-copy" data-copy-source="html" data-revision-id="<?php echo (int) $rev->id; ?>"><?php esc_html_e( 'Copy HTML', 'emblem-studio-lite' ); ?></button>
-										<button type="button" class="button es-revision-copy" data-copy-source="css"  data-revision-id="<?php echo (int) $rev->id; ?>"><?php esc_html_e( 'Copy CSS',  'emblem-studio-lite' ); ?></button>
-										<span class="es-revision-note-edit">
-											<input type="text" class="es-revision-note-input" value="<?php echo esc_attr( $rev->note ?? '' ); ?>" placeholder="<?php esc_attr_e( 'Add a note (optional)', 'emblem-studio-lite' ); ?>" data-revision-id="<?php echo (int) $rev->id; ?>" data-nonce="<?php echo esc_attr( $note_nonce ); ?>" maxlength="191">
-										</span>
-									</div>
-									<textarea class="es-revision-data-html" data-revision-id="<?php echo (int) $rev->id; ?>" hidden aria-hidden="true"><?php echo esc_textarea( (string) $rev->html ); ?></textarea>
-									<textarea class="es-revision-data-css" data-revision-id="<?php echo (int) $rev->id; ?>" hidden aria-hidden="true"><?php echo esc_textarea( (string) $rev->css ); ?></textarea>
-								</div>
-							</li>
-						<?php endforeach; ?>
-					</ul>
-				<?php endif; ?>
-			</div>
-			<script>
-			/* The two halves of the Revisions tab. Plain show/hide: the data for
-			   both is already on the page, so switching is instant and there is
-			   nothing to fetch. */
-			( function () {
-				var tabs = document.querySelectorAll( '.es-sched-tab' );
-				var halves = document.querySelectorAll( '.es-sched-half' );
-				tabs.forEach( function ( t ) {
-					t.addEventListener( 'click', function () {
-						var want = t.getAttribute( 'data-half' );
-						tabs.forEach( function ( x ) { x.classList.toggle( 'button-primary', x === t ); } );
-						halves.forEach( function ( h ) { h.hidden = h.getAttribute( 'data-half' ) !== want; } );
-					} );
-				} );
-			} )();
-			</script>
-			<?php endif; ?>
-		</section>
 
 		<section id="es-tab-settings" class="es-tab-panel" data-panel="settings">
 			<table class="form-table" role="presentation">
@@ -1941,6 +1628,31 @@ $check_groups = [
 					</td>
 				</tr>
 				<?php endif; ?>
+				<tr>
+					<th>
+						<?php esc_html_e( 'Devices', 'emblem-studio-lite' ); ?>
+						<button type="button" class="es-help" data-tip="<?php esc_attr_e( 'Which devices this asset shows on. All three by default. The device is read from the visitor\'s browser, the same way the stats sort views by device. The preview always shows the asset.', 'emblem-studio-lite' ); ?>" aria-label="<?php esc_attr_e( 'What\'s this?', 'emblem-studio-lite' ); ?>">?</button>
+					</th>
+					<td>
+						<input type="hidden" name="devices_present" value="1">
+						<?php
+						$es_device_labels = [
+							'desktop' => __( 'Desktop', 'emblem-studio-lite' ),
+							'tablet'  => __( 'Tablet', 'emblem-studio-lite' ),
+							'mobile'  => __( 'Mobile', 'emblem-studio-lite' ),
+						];
+						foreach ( $es_device_labels as $es_device => $es_device_label ) :
+							?>
+							<label style="display:inline-flex; align-items:center; gap:0.5rem; margin-right:1.25rem;">
+								<input type="checkbox" class="es-toggle-input" name="devices[]" value="<?php echo esc_attr( $es_device ); ?>" <?php checked( in_array( $es_device, $f->devices, true ) ); ?>>
+								<?php echo esc_html( $es_device_label ); ?>
+							</label>
+						<?php endforeach; ?>
+						<?php if ( empty( $f->devices ) ) : ?>
+							<p class="description"><?php esc_html_e( 'Switched off on every device, so no visitor sees this asset.', 'emblem-studio-lite' ); ?></p>
+						<?php endif; ?>
+					</td>
+				</tr>
 			</table>
 
 			<?php if ( Emblem_Studio_Caps::has( 'schedule_window' ) ) : ?>

@@ -160,8 +160,10 @@ class Emblem_Studio_Webhooks {
 		?array $source = null
 	): array {
 		$referrer = '';
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Optional metadata from the public signup, sanitized as a URL and never used for authorization.
 		if ( isset( $_POST['_wp_http_referer'] ) ) {
 			$referrer = esc_url_raw( wp_unslash( (string) $_POST['_wp_http_referer'] ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		} elseif ( isset( $_SERVER['HTTP_REFERER'] ) ) {
 			$referrer = esc_url_raw( wp_unslash( (string) $_SERVER['HTTP_REFERER'] ) );
 		}

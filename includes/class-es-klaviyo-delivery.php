@@ -16,6 +16,7 @@ class Emblem_Studio_Klaviyo_Failed extends RuntimeException {
 	}
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queue state is stored in dedicated tables and must reflect current rows, atomic updates, and database locks across workers.
 class Emblem_Studio_Klaviyo_Delivery {
 
 	public const METRIC = 'Form Submitted';
@@ -95,7 +96,7 @@ class Emblem_Studio_Klaviyo_Delivery {
 		if ( ! is_object( $wpdb ) ) {
 			return 0;
 		}
-		$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT lead_id FROM %i WHERE status = %s', self::table(), self::WAITING ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT lead_id FROM %i WHERE status = %s', self::table(), self::WAITING ) ) );
 		foreach ( $ids as $lead_id ) {
 			self::update( $lead_id, [ 'status' => self::PENDING, 'note' => null ] );
 			if ( ! wp_next_scheduled( self::CRON_HOOK, [ $lead_id ] ) ) {
@@ -282,14 +283,15 @@ class Emblem_Studio_Klaviyo_Delivery {
 	public static function failed_count(): int {
 		global $wpdb;
 		return (int) $wpdb->get_var( $wpdb->prepare(
-			'SELECT COUNT(*) FROM %i d INNER JOIN %i l ON l.id = d.lead_id WHERE d.status = %s AND ' . self::NOT_TEST_SQL,
+			"SELECT COUNT(*) FROM %i d INNER JOIN %i l ON l.id = d.lead_id WHERE d.status = %s AND COALESCE(l.extra_fields, '') NOT LIKE %s",
 			self::table(),
 			Emblem_Studio_Install::table( 'leads' ),
-			self::FAILED
+			self::FAILED,
+			'%' . $wpdb->esc_like( self::TEST_MARKER ) . '%'
 		) );
 	}
 
-	private const NOT_TEST_SQL = "COALESCE(l.extra_fields, '') NOT LIKE '%\"_es_test\":1%'";
+	private const TEST_MARKER = '"_es_test":1';
 
 	private const RETRY_ALL_SPACING = 5;
 
@@ -300,10 +302,11 @@ class Emblem_Studio_Klaviyo_Delivery {
 		}
 		$table = self::table();
 		$ids   = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare(
-			'SELECT d.lead_id FROM %i d INNER JOIN %i l ON l.id = d.lead_id WHERE d.status = %s AND ' . self::NOT_TEST_SQL . ' ORDER BY d.lead_id LIMIT %d',
+			"SELECT d.lead_id FROM %i d INNER JOIN %i l ON l.id = d.lead_id WHERE d.status = %s AND COALESCE(l.extra_fields, '') NOT LIKE %s ORDER BY d.lead_id LIMIT %d",
 			$table,
 			Emblem_Studio_Install::table( 'leads' ),
 			self::FAILED,
+			'%' . $wpdb->esc_like( self::TEST_MARKER ) . '%',
 			self::RETRY_ALL_BATCH
 		) ) );
 		$queued = 0;
@@ -660,6 +663,7 @@ class Emblem_Studio_Klaviyo_Delivery {
 		if ( $st >= 200 && $st < 300 ) {
 			return $res;
 		}
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- These exceptions are caught and stored as text. The admin view escapes the error at render time.
 		if ( $st === 0 ) {
 			throw new Emblem_Studio_Klaviyo_Failed( __( 'Could not reach Klaviyo. It will be tried again.', 'emblem-studio-lite' ), true );
 		}
@@ -680,6 +684,7 @@ class Emblem_Studio_Klaviyo_Delivery {
 		}
 		/* translators: 1: HTTP status, 2: Klaviyo's message */
 		throw new Emblem_Studio_Klaviyo_Failed( sprintf( __( 'Klaviyo refused the request (%1$d): %2$s', 'emblem-studio-lite' ), $st, $detail !== '' ? $detail : __( 'no reason given', 'emblem-studio-lite' ) ), false, 0, $st );
+		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	private static function blank( $value ): bool {

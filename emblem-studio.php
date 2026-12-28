@@ -2,12 +2,12 @@
 /**
  * Plugin Name:       Emblem Studio Lite
  * Description:       On-site forms, popups and ribbons that convert — hand-authored HTML/CSS, with FunnelKit Automations integration.
- * Version:           1.4.40-beta
+ * Version:           1.4.42-beta
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Plugin URI:        https://emblemstudio.ai/
- * Author:            Emblem Studio
- * Author URI:        https://emblemstudio.ai/
+ * Author:            Serenichron
+ * Author URI:        https://serenichron.com/
  * License:           GPL-2.0-or-later
  * Text Domain:       emblem-studio-lite
  */
@@ -29,8 +29,8 @@ if ( defined( 'EMBLEM_STUDIO_VERSION' ) ) {
 	return;
 }
 
-define( 'EMBLEM_STUDIO_VERSION', '1.4.40-beta' );
-define( 'EMBLEM_STUDIO_DB_VERSION', '54' );
+define( 'EMBLEM_STUDIO_VERSION', '1.4.42-beta' );
+define( 'EMBLEM_STUDIO_DB_VERSION', '56' );
 define( 'EMBLEM_STUDIO_FILE', __FILE__ );
 define( 'EMBLEM_STUDIO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'EMBLEM_STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -46,7 +46,9 @@ require_once EMBLEM_STUDIO_PATH . 'includes/class-es-logger.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-form-repo.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-preset-repo.php';
 require_once EMBLEM_STUDIO_PATH . 'includes/class-es-preset-ajax.php';
-require_once EMBLEM_STUDIO_PATH . 'includes/class-es-form-revisions.php';
+if ( Emblem_Studio_Caps::has( 'revisions' ) ) {
+	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-form-revisions.php';
+}
 if ( Emblem_Studio_Caps::has( 'revisions' ) ) {
 	require_once EMBLEM_STUDIO_PATH . 'includes/class-es-form-scheduled-revisions.php';
 }

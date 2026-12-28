@@ -207,10 +207,10 @@ class Emblem_Studio_Ajax {
 	}
 
 	public function event_visitor(): void {
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Public visitor endpoint, no nonce by design; see the note above the class.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public visitor endpoint. A valid event receipt is required for each update.
 		$visitor  = isset( $_POST['vid'] ) ? mb_substr( (string) preg_replace( '/[^a-zA-Z0-9-]/', '', sanitize_text_field( wp_unslash( (string) $_POST['vid'] ) ) ), 0, 40 ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate the array and sanitize every string receipt.
 		$receipts = isset( $_POST['receipts'] ) && is_array( $_POST['receipts'] ) ? array_map( 'sanitize_text_field', array_filter( wp_unslash( $_POST['receipts'] ), 'is_string' ) ) : [];
-		// phpcs:enable
 		if ( $visitor !== '' && $receipts && ! $this->bucket_exceeded( 'event_visitor', self::EVENT_WINDOW, self::EVENT_MAX ) ) {
 			foreach ( array_slice( $receipts, 0, 20 ) as $receipt ) {
 				$event_id = Emblem_Studio_Event_Receipt::event_id( $receipt );

@@ -1922,8 +1922,26 @@
 		return !!(host && host.getAttribute('data-esf-subscribed') === '1');
 	}
 
+	function esDevice() {
+		const ua = String(navigator.userAgent || '').toLowerCase();
+		const has = function (s) { return ua.indexOf(s) !== -1; };
+		const touchMac = has('macintosh') && (navigator.maxTouchPoints || 0) > 1;
+		if (has('ipad') || has('tablet') || touchMac || (has('android') && !has('mobile'))) return 'tablet';
+		if (has('mobi') || has('iphone') || has('ipod') || has('android')) return 'mobile';
+		return 'desktop';
+	}
+
+	function esApplyDevices() {
+		const device = esDevice();
+		document.querySelectorAll('[data-esf-devices]').forEach(function (el) {
+			const list = String(el.getAttribute('data-esf-devices') || '').split(',');
+			if (list.indexOf(device) === -1) el.remove();
+		});
+	}
+
 	function init() {
 		persistVariantCookies();
+		esApplyDevices();
 
 		document.querySelectorAll('.esf-host[data-esf-id]:not(.esf-popup-host)').forEach(host => {
 			if (host._osMounted || host.shadowRoot) return;

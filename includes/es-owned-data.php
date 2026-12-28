@@ -25,6 +25,7 @@ return [
 		'es_postdecouple_state',
 		'es_saas_pull_lead_deletions_after',
 		'es_saas_pull_leads_after',
+		'es_saas_lead_source_replay',
 		'es_saas_pull_stats_after',
 		'es_saas_pull_summary_after',
 		'es_saas_stats_reset_at',

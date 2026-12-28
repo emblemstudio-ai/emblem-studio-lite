@@ -20,6 +20,25 @@ class Emblem_Studio_Form_Repo {
 		return is_string( $value ) && in_array( $value, self::CLOSE_THEMES, true ) ? $value : $fallback;
 	}
 
+	public const DEVICES = [ 'desktop', 'tablet', 'mobile' ];
+
+	public static function devices_clean( $raw ): ?string {
+		if ( null === $raw ) {
+			return null;
+		}
+		$list   = is_array( $raw ) ? $raw : explode( ',', (string) $raw );
+		$picked = array_map( static fn( $d ): string => is_scalar( $d ) ? trim( (string) $d ) : '', $list );
+		$out    = array_values( array_intersect( self::DEVICES, $picked ) );
+		return count( $out ) === count( self::DEVICES ) ? null : implode( ',', $out );
+	}
+
+	public static function devices_of( $stored ): array {
+		if ( null === $stored ) {
+			return self::DEVICES;
+		}
+		return array_values( array_intersect( self::DEVICES, explode( ',', (string) $stored ) ) );
+	}
+
 	public static function table(): string {
 		return Emblem_Studio_Install::table( 'forms' );
 	}
@@ -253,6 +272,10 @@ class Emblem_Studio_Form_Repo {
 			$row['track_purchases'] = ! empty( $data['track_purchases'] ) ? 1 : 0;
 		}
 
+		if ( array_key_exists( 'devices', $data ) ) {
+			$row['devices'] = self::devices_clean( $data['devices'] );
+		}
+
 		if ( array_key_exists( 'funnelkit_enabled', $data ) ) {
 			$row['funnelkit_enabled'] = ! empty( $data['funnelkit_enabled'] ) ? 1 : 0;
 		}
@@ -362,7 +385,7 @@ class Emblem_Studio_Form_Repo {
 	}
 
 	private static function record_pre_save_revision( int $form_id, array $row, array $data ): void {
-		if ( ! array_key_exists( 'html', $data ) && ! array_key_exists( 'css', $data ) ) {
+		if ( ! class_exists( 'Emblem_Studio_Form_Revisions' ) || ( ! array_key_exists( 'html', $data ) && ! array_key_exists( 'css', $data ) ) ) {
 			return;
 		}
 		$previous = self::find( $form_id );
@@ -377,9 +400,7 @@ class Emblem_Studio_Form_Repo {
 			return;
 		}
 		$note = isset( $data['revision_note'] ) ? (string) $data['revision_note'] : null;
-		if ( class_exists( 'Emblem_Studio_Form_Revisions' ) ) {
-			Emblem_Studio_Form_Revisions::insert( $form_id, $old_html, $old_css, $note );
-		}
+		Emblem_Studio_Form_Revisions::insert( $form_id, $old_html, $old_css, $note );
 	}
 
 	public static function reorder( array $ids ): int {
@@ -538,6 +559,7 @@ class Emblem_Studio_Form_Repo {
 			'popup_close_theme'    => self::close_theme( $form->popup_close_theme ?? 'light' ),
 			'track_clicks'         => ! empty( $form->track_clicks ) ? 1 : 0,
 			'track_purchases'      => ! empty( $form->track_purchases ) ? 1 : 0,
+			'devices'              => self::devices_of( $form->devices ?? null ),
 			'funnelkit_enabled'    => ! empty( $form->funnelkit_enabled ) ? 1 : 0,
 			'funnelkit_contact_status' => Emblem_Studio_FunnelKit_Upsert::contact_status( $form->funnelkit_contact_status ?? null ),
 			'webhooks'             => class_exists( 'Emblem_Studio_Webhooks' ) ? Emblem_Studio_Webhooks::for_form( $form ) : [],
@@ -592,6 +614,7 @@ class Emblem_Studio_Form_Repo {
 			'popup_close_theme'    => self::close_theme( $popup_close_theme, 'dark' ),
 			'track_clicks'         => array_key_exists( 'track_clicks', $data ) ? ( ! empty( $data['track_clicks'] ) ? 1 : 0 ) : 1,
 			'track_purchases'      => ! empty( $data['track_purchases'] ) ? 1 : 0,
+			'devices'              => $data['devices'] ?? null,
 			'funnelkit_enabled'    => array_key_exists( 'funnelkit_enabled', $data ) ? ( ! empty( $data['funnelkit_enabled'] ) ? 1 : 0 ) : 0,
 			'funnelkit_contact_status' => Emblem_Studio_FunnelKit_Upsert::contact_status( $data['funnelkit_contact_status'] ?? null ),
 			'webhooks'             => $decode_array( $data['webhooks'] ?? [] ),
@@ -658,6 +681,7 @@ class Emblem_Studio_Form_Repo {
 		$data['popup_close_theme']  = self::close_theme( $source->popup_close_theme ?? 'light' );
 		$data['track_clicks']     = ! empty( $source->track_clicks ) ? 1 : 0;
 		$data['track_purchases']  = ! empty( $source->track_purchases ) ? 1 : 0;
+		$data['devices']          = $source->devices ?? null;
 		$data['funnelkit_enabled'] = ! empty( $source->funnelkit_enabled ) ? 1 : 0;
 		$data['funnelkit_contact_status'] = Emblem_Studio_FunnelKit_Upsert::contact_status( $source->funnelkit_contact_status ?? null );
 		$data['webhooks']         = class_exists( 'Emblem_Studio_Webhooks' ) ? Emblem_Studio_Webhooks::for_form( $source ) : [];

@@ -1,14 +1,14 @@
 === Emblem Studio Lite ===
-Contributors: CONTRIBUTORS-PLACEHOLDER
+Contributors: emblemstudio
 Tags: lead capture, popup, opt-in form, newsletter, lead generation
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.4.40-beta
+Stable tag: 1.4.42-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Opt-in forms and popups you design in your own HTML and CSS. Leads are saved on your site and can go straight to FunnelKit Automations, Klaviyo or a webhook.
+Design your own opt-in forms and popups. Save leads on your site and send them to FunnelKit Automations, Klaviyo or a webhook.
 
 == Description ==
 
@@ -119,14 +119,20 @@ Lite does not contact any outside service on its own. It only does so when you t
 
 = Klaviyo =
 
-When you add a Klaviyo private API key in the plugin's settings, the plugin uses Klaviyo at https://a.klaviyo.com. It checks the key and reads your Klaviyo lists and custom fields, so you can pick them for a form. After that, when someone signs up on a form that sends to Klaviyo, your site sends Klaviyo their email address, the other fields the form is set to send, whether they agreed to marketing, the form's name, and the page they signed up on. Klaviyo also receives a "Form Submitted" event with the form's answers. Nothing goes to Klaviyo until you add a key and switch it on for a form.
+Klaviyo is optional. When an administrator submits a private API key or checks a saved connection, the plugin sends the key to https://a.klaviyo.com to authenticate. It reads account details, lists and available tags, and samples existing profile properties to suggest fields for mapping. These setup requests can happen before delivery is enabled on any form.
+
+When you enable Klaviyo on an asset, eligible signups can be sent in the background. The plugin sends the visitor's email address and mapped answers, which can include their name, phone number or other form fields. It creates or updates a profile and sends a "Form Submitted" event with those mapped answers, the signup time, form and lead IDs, form name, signup page and available visit attribution, such as campaign tags, landing page or referrer. A preview submitted using "Submit for real" sends data too and marks the event as a test.
+
+The asset's email consent setting controls subscription. The plugin can still create a profile, add it to selected lists and send the event without subscribing that person to email marketing. Review any Klaviyo flows that are triggered by list additions or events. Pending signups may be delivered when the matching connection is restored. Deleting a lead in WordPress does not delete the data already sent to Klaviyo.
 
 Klaviyo terms of service: https://www.klaviyo.com/legal/terms-of-service
 Klaviyo privacy policy: https://www.klaviyo.com/legal/privacy-notice
 
 = Webhooks =
 
-When you add a webhook address to a form, each signup on that form is sent to that address: the fields the visitor filled in, the form's name and ID, the page they came from, how the visit reached your site (such as campaign tags), your site's address and the time. The address is one you choose, so its owner's terms and privacy policy apply.
+Lite supports one webhook per asset. If you enable it, the plugin sends each signup to the address you configure. The request includes the visitor's contact details and other submitted fields, the form ID, slug and name, your site's address, the signup time, the referring page and any available visit attribution. It includes a FunnelKit contact ID if one was created. Configured custom headers and an optional signature are sent with the request.
+
+The "Send test" button contacts the same address with sample submission data. The destination is operated by the provider you choose, and that provider's terms and privacy policy apply.
 
 = Emblem Studio service =
 
@@ -149,10 +155,13 @@ Emblem Studio privacy policy: https://emblemstudio.ai/legal/privacy
 
 == Source code ==
 
-No file in this plugin is minified or compiled.
+The minified phone validation script, assets/phone.js, is built from assets/src/phone.js, included in this plugin. THIRD-PARTY-NOTICES.txt lists the dependency version and build commands. The bundle includes libphonenumber-js (MIT) and Google libphonenumber metadata (Apache 2.0). Both license texts are in assets/licenses.
+
+Dependency source: https://github.com/catamphetamine/libphonenumber-js
+Phone metadata source: https://github.com/google/libphonenumber
 
 == Changelog ==
 
-= 1.4.40-beta =
+= 1.4.42-beta =
 
 * First release on WordPress.org.

@@ -103,6 +103,9 @@ class Emblem_Studio_Consent_Log {
 	}
 
 	private static function latest_revision_id( int $form_id ): ?int {
+		if ( ! Emblem_Studio_Caps::has( 'revisions' ) ) {
+			return null;
+		}
 		global $wpdb;
 		$revisions = Emblem_Studio_Install::table( 'form_revisions' );
 		$id        = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE form_id = %d ORDER BY id DESC LIMIT 1', $revisions, $form_id ) );

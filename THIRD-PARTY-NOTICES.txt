@@ -32,7 +32,7 @@ Phone number rules (assets/phone.js)
   assets/licenses/Apache-2.0.txt). https://github.com/google/libphonenumber
   assets/phone.js is built from assets/src/phone.js, the only code of ours in
   it, with the public npm package libphonenumber-js@1.13.18 and rolldown:
-    npm install libphonenumber-js@1.13.18 rolldown
+    npm install libphonenumber-js@1.13.18 rolldown@1.0.3
     npx rolldown assets/src/phone.js --minify --format iife --platform browser -o assets/phone.js
   (then the licence comment at the top of assets/phone.js is added back).
 
